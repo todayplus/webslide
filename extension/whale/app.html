@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹슬라이드</title>
+<meta name="description" content="파워포인트처럼 슬라이드를 만들고 발표하는 웹 프레젠테이션 앱 — 편집, 발표자 보기, PDF·유인물 내보내기, 자동저장">
+<meta name="theme-color" content="#e8251a">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Noto+Serif+KR:wght@400;700&family=Gowun+Dodum&family=Black+Han+Sans&family=Nanum+Pen+Script&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="app">
+<header class="top" id="top">
+ <div class="brand"><i></i><span class="lbl-h">웹슬라이드</span></div>
+ <input id="deckTitle" aria-label="프레젠테이션 제목" autocomplete="off">
+ <button class="b" data-menu="file" data-ic="file"><span>파일</span></button>
+ <button class="b" id="bUndo" data-ic="undo" title="실행취소 (Ctrl+Z)" aria-label="실행취소"></button>
+ <button class="b" id="bRedo" data-ic="redo" title="다시실행 (Ctrl+Y)" aria-label="다시실행"></button>
+ <span class="sep"></span>
+ <button class="b" data-menu="newslide" data-ic="plus"><span class="lbl-m">새 슬라이드</span></button>
+ <button class="b" id="bText" data-ic="text"><span class="lbl-m">텍스트</span></button>
+ <button class="b" data-menu="shape" data-ic="shape"><span class="lbl-m">도형</span></button>
+ <button class="b" id="bImage" data-ic="image"><span class="lbl-m">이미지</span></button>
+ <button class="b" id="bTable" data-ic="table"><span class="lbl-m">표</span></button>
+ <span class="sep"></span>
+ <button class="b" id="bTheme" data-ic="theme"><span class="lbl-m">테마</span></button>
+ <button class="b" id="bMaster" data-ic="master"><span class="lbl-m">마스터</span></button>
+ <span id="saveState">불러오는 중…</span>
+ <span class="sp"></span>
+ <button class="b nar" id="bProps" data-ic="props"><span class="lbl-h">속성</span></button>
+ <button class="b" id="bPresenter" data-ic="pres"><span class="lbl-h">발표자 보기</span></button>
+ <button class="b pri" id="bPlay" data-ic="play" title="처음부터 발표 (F5)" aria-label="발표"><span>발표</span></button>
+</header>
+<div id="work">
+ <aside id="slides" aria-label="슬라이드 목록">
+  <div class="ph"><b>슬라이드</b><span id="slideCount"></span><span class="sp"></span><button class="b sm" data-menu="newslide" data-ic="plus" aria-label="새 슬라이드"></button></div>
+  <div id="thumbs"></div>
+ </aside>
+ <section id="center">
+  <div id="canvasArea"><div id="stageBox"><div id="stage"><div id="slideRoot"></div><div id="selLayer"></div></div></div></div>
+  <div id="notesBar">
+   <textarea id="notes" placeholder="슬라이드 노트 — 발표자 보기에서만 보여요" aria-label="슬라이드 노트"></textarea>
+   <div class="zm"><button class="b sm" id="zOut" data-ic="zout" aria-label="축소"></button><span id="zoomLbl">100%</span><button class="b sm" id="zIn" data-ic="zin" aria-label="확대"></button><button class="b sm" id="zFit" data-ic="fit" title="화면에 맞추기" aria-label="화면에 맞추기"></button></div>
+  </div>
+ </section>
+ <aside id="props" aria-label="속성"></aside>
+</div>
+</div>
+
+<div id="show" aria-label="슬라이드 쇼">
+ <div class="vbox" id="showBox"></div>
+ <div class="blk" id="showBlk"></div>
+ <div class="endc" id="showEnd">슬라이드 쇼가 끝났어요<br>클릭하거나 Esc를 누르면 나가요</div>
+ <div class="wait" id="audWait"><b>청중 화면</b><p>이 창은 같은 브라우저에서 발표 중인 다른 창을 따라가요. 발표자 창에서 발표를 시작하세요. 프로젝터 화면으로 옮긴 뒤 전체 화면을 누르면 돼요.</p><div class="row"><button class="b pri" id="audFs">전체 화면</button><button class="b" id="audExit">편집으로 돌아가기</button></div></div>
+ <div id="showBar">
+  <button class="b" data-sa="prev" data-ic="prev" aria-label="이전"></button><span class="cnt" id="showCnt"></span><button class="b" data-sa="next" data-ic="next" aria-label="다음"></button>
+  <button class="b" data-sa="pen" data-ic="pen" title="펜 (Ctrl+P)" aria-label="펜"></button>
+  <button class="b" data-sa="laser" data-ic="laser" title="레이저 포인터 (L)" aria-label="레이저 포인터"></button>
+  <button class="b" data-sa="erase" data-ic="eraser" title="필기 지우기 (E)" aria-label="필기 지우기"></button>
+  <button class="b" data-sa="black" data-ic="black" title="검은 화면 (B)" aria-label="검은 화면"></button>
+  <button class="b" data-sa="swap" data-ic="pres" title="발표자 보기로 전환" aria-label="발표자 보기"></button>
+  <button class="b" data-sa="exit" data-ic="x" title="끝내기 (Esc)" aria-label="끝내기"></button>
+ </div>
+</div>
+
+<div id="pv" aria-label="발표자 보기">
+ <div class="pvh">
+  <b id="pvTimer">00:00</b><button class="b sm" id="pvPause">일시정지</button><button class="b sm" id="pvReset">다시 시작</button><span id="pvClock"></span>
+  <span class="sp"></span>
+  <button class="b" id="pvAud" data-ic="screen"><span>청중 창 열기</span></button>
+  <button class="b" data-sa="swap" data-ic="play"><span>발표 화면만</span></button>
+  <button class="b pri" data-sa="exit"><span>발표 끝내기</span></button>
+ </div>
+ <div class="pvm">
+  <div class="pvl">
+   <div class="vbox" id="pvCur"></div>
+   <div class="pvctl">
+    <button class="b big" data-sa="prev" data-ic="prev"><span>이전</span></button>
+    <span class="cnt" id="pvCnt"></span>
+    <button class="b big pri" data-sa="next"><span>다음</span></button>
+    <span class="sp"></span>
+    <button class="b" data-sa="pen" data-ic="pen"><span>펜</span></button>
+    <button class="b" data-sa="laser" data-ic="laser"><span>레이저</span></button>
+    <button class="b" data-sa="erase" data-ic="eraser"><span>지우기</span></button>
+    <button class="b" data-sa="black" data-ic="black"><span>검은 화면</span></button>
+   </div>
+  </div>
+  <div class="pvr">
+   <div class="pvlbl" id="pvNextLbl">다음 슬라이드</div>
+   <div class="vbox" id="pvNext"></div>
+   <div class="pvlbl">노트<span class="sp"></span><button class="b sm" id="pvFm" aria-label="노트 글자 작게">가−</button><button class="b sm" id="pvFp" aria-label="노트 글자 크게">가+</button></div>
+   <div id="pvNotes"></div>
+  </div>
+ </div>
+</div>
+
+<div id="menu" role="menu"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="xhost" aria-hidden="true"></div>
+
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

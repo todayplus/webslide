@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "웹슬라이드",
+  "short_name": "웹슬라이드",
+  "version": "1.0.0",
+  "description": "파워포인트처럼 슬라이드를 만들고 발표합니다. 편집·발표자 보기·펜과 레이저·PDF 유인물 내보내기·자동저장.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwfxehbHhkRdKQPAm2+s+CDNkezLUeE5StNj4SwcCy/yUBG/TMLfbSHzEk3FW6NnA6TRCTZVsF6Q/8KriEW/NOsnjJO3IKawM2Qlr3TuRGfl15pBAWLwiS/ArVsz/snFfc5R6tU1wWM2muiY1rUA9abITNZWvamJDFuZoGnr/1MO9HiZfuFWAMyutsqyqGD409P3Y2/4cvQ+RBji7K1zpxLjD8iRUn/f+6XUVzF2y0Jf8qkCKzo0k5DEr8tfIw2KKnKMjqm0AynlQFfqi4oJ7+WnHHGUora0sKnUShBYPhOhgJ9eEF1r0ZzCxFTQe6z9wzKdp0ppPf6xfesJ/pakPqQIDAQAB",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "웹슬라이드 열기",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": []
+}
