@@ -63,18 +63,19 @@ const THEMES=[
 const TOK=[['bg','배경'],['text','글자'],['sub','보조'],['accent','강조 1'],['accent2','강조 2'],['surface','면']];
 const SHAPES=[['rect','사각형'],['round','둥근 사각형'],['ellipse','원'],['tri','삼각형'],['arrow','화살표'],['star','별'],['line','선'],['aline','화살표 선']];
 const LAYOUTS=[['title','제목 슬라이드'],['content','제목과 내용'],['two','2단 내용'],['compare','비교 표'],['section','구역 머리글'],['titleonly','제목만'],['blank','빈 화면']];
-const TYPE_N={text:'텍스트',shape:'도형',image:'이미지',table:'표'};
+const TYPE_N={text:'텍스트',shape:'도형',image:'이미지',table:'표',html:'HTML 장표'};
 const DEF={
  text:{type:'text',text:'',fs:28,color:'t:text',font:'body',bold:false,italic:false,underline:false,align:'left',valign:'top',lh:1.35,bullet:false,autofit:true,fill:'none',stroke:'t:text',sw:0,radius:0,pad:10,rot:0,op:1,anim:'',ph:''},
  shape:{type:'shape',shape:'rect',fill:'t:accent',stroke:'t:text',sw:0,rot:0,op:1,anim:''},
  image:{type:'image',src:'',ar:1.5,fit:'cover',radius:0,stroke:'t:text',sw:0,rot:0,op:1,anim:''},
  table:{type:'table',rows:[['']],fs:22,color:'t:text',head:true,headFill:'t:accent',band:true,stroke:'t:sub',rot:0,op:1,anim:''}
+ ,html:{type:'html',doc:'',body:'',nw:1280,nh:720,oy:0,steps:0,rot:0,op:1,anim:''}
 };
 const mk=(type,o)=>Object.assign(clone(DEF[type]),{id:uid(),x:100,y:100,w:300,h:200},o);
 const T=o=>mk('text',o);
 
 /* ---------- 상태 ---------- */
-let deck=null,assets={},cur=0,sel=[],editing=null,cellEd=null,lastCell=null,focusArea='stage';
+let deck=null,assets={},hdocs={},cur=0,sel=[],editing=null,cellEd=null,lastCell=null,focusArea='stage';
 let hist=[],hi=-1,lastKey='',lastT=0,backedUp=false,dirty=false,lastAuto=Date.now();
 let scale=1,zoom='fit',clip=null,menuOpen=false,menuOwner=null,lastTap={};
 const modals=[];
@@ -127,7 +128,7 @@ function normalize(d){
  (Array.isArray(d.slides)?d.slides:[]).forEach(s=>{
   if(!s||typeof s!=='object')return;
   out.slides.push({id:okId(s.id)?s.id:uid(),layout:String(s.layout||'blank'),bg:String(s.bg||''),bgImg:String(s.bgImg||''),transition:String(s.transition??'fade'),notes:String(s.notes||''),hidden:!!s.hidden,
-   els:(Array.isArray(s.els)?s.els:[]).filter(e=>e&&DEF[e.type]).map(e=>{const n=Object.assign(clone(DEF[e.type]),e);n.id=okId(e.id)?e.id:uid();['x','y','w','h','fs','rot','sw','radius','pad','lh','op'].forEach(k=>{if(k in n)n[k]=+n[k]||(k==='op'?1:0)});if(n.type==='text')n.fs=n.fs||28;if(n.type==='table'&&(!Array.isArray(n.rows)||!n.rows.length))n.rows=[['']];return n;})});
+   els:(Array.isArray(s.els)?s.els:[]).filter(e=>e&&DEF[e.type]).map(e=>{const n=Object.assign(clone(DEF[e.type]),e);n.id=okId(e.id)?e.id:uid();['x','y','w','h','fs','rot','sw','radius','pad','lh','op','nw','nh','oy','steps'].forEach(k=>{if(k in n)n[k]=+n[k]||(k==='op'?1:0)});if(n.type==='text')n.fs=n.fs||28;if(n.type==='html'){n.nw=n.nw||1280;n.nh=n.nh||720;n.body=String(n.body||'');n.doc=String(n.doc||'')}if(n.type==='table'&&(!Array.isArray(n.rows)||!n.rows.length))n.rows=[['']];return n;})});
  });
  if(!out.slides.length)out.slides.push(mkSlide('title'));
  return out;
@@ -195,6 +196,11 @@ function buildEl(e,cx){
    if(ri===0&&e.head){td.style.background=hf;td.style.color=onColor(hf);td.style.fontWeight=700}
    else if(e.band&&ri>0&&ri%2===(e.head?0:1))td.style.background=band;})});
   n.appendChild(t);
+ }else if(e.type==='html'){
+  if(cx.mode==='export'&&cx.hraster&&cx.hraster[e.id]){s.backgroundImage=`url("${cx.hraster[e.id]}")`;s.backgroundSize='100% 100%'}
+  else{const f=document.createElement('iframe');f.className='hxf';f.setAttribute('sandbox','allow-same-origin');f.tabIndex=-1;f.setAttribute('aria-hidden','true');
+   f.style.width=e.nw+'px';f.style.height=HX_VH+'px';f.style.transform=`scale(${e.w/e.nw},${e.h/e.nh})`;
+   f.addEventListener('load',()=>prepFrame(f));f.srcdoc=composeDoc(e,cx);n.appendChild(f)}
  }
  return n;
 }
@@ -208,7 +214,10 @@ function buildSlide(sl,cx){
   if(m.footer)mt('mfoot',m.footer);if(m.num)mt('mnum',String((cx.index||0)+1));
  }
  let k=0;
- sl.els.forEach(e=>{const n=buildEl(e,cx);if(cx.mode==='show'&&e.anim){n.dataset.anim=e.anim;n.dataset.k=k;if(k>=(cx.step||0))n.classList.add(cx.ghost?'ghost':'pre');k++}d.appendChild(n)});
+ sl.els.forEach(e=>{const n=buildEl(e,cx);
+  if(cx.mode==='show'){if(e.anim){n.dataset.anim=e.anim;n.dataset.k=k;if(k>=(cx.step||0))n.classList.add(cx.ghost?'ghost':'pre');k++}
+   if(e.type==='html'&&e.steps>0){n.dataset.kb=k;n.dataset.cur=cx.step||0;if(cx.ghost)n.dataset.ghost='1';k+=+e.steps}}
+  d.appendChild(n)});
  return d;
 }
 function fitOne(n){
@@ -217,6 +226,25 @@ function fitOne(n){
  let g=0;while(tx.offsetHeight>avail+1&&fs>10&&g++<40){fs=Math.max(10,Math.floor(fs*.93));n.style.fontSize=fs+'px'}
 }
 const fitAll=root=>$$('[data-fit]',root).forEach(fitOne);
+
+/* HTML 장표 — 가져온 HTML을 원본 그대로 보여 준다(스크립트 없는 격리 iframe, 1280×720 화면 기준) */
+const HX_VH=720;
+function usedHdocs(d=deck,map=hdocs){const o={};(d.slides||[]).forEach(s=>(s.els||[]).forEach(e=>{if(e.type==='html'&&map[e.doc])o[e.doc]=map[e.doc]}));return o}
+function composeDoc(e,cx){
+ const d=(cx.hdocs||hdocs)[e.doc]||{head:'',cls:'',kind:'deck'},show=cx.mode==='show';
+ let ov='*{animation-duration:0s!important;animation-delay:0s!important;scroll-behavior:auto!important}.hx-flex{display:flex!important}.hx-block{display:block!important}body[contenteditable]{outline:none}';
+ ov+=d.kind==='page'?`html{overflow:hidden!important}body{transform:translateY(${-(+e.oy||0)}px)}`:'html{overflow:hidden!important}html,body{margin:0!important;padding:0!important}body{min-height:720px!important}';
+ if(!show)ov+='*{transition:none!important}[data-step]{opacity:1!important;transform:none!important;visibility:visible!important}';
+ return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src \'none\'">'+d.head+'<style>'+ov+'</style></head><body class="'+esc(d.cls||'')+'">'+e.body+'</body></html>';
+}
+function prepFrame(f){let d;try{d=f.contentDocument}catch{return}if(!d||!d.body)return;
+ const w=d.defaultView,sec=d.body.firstElementChild;
+ if(sec&&w.getComputedStyle(sec).display==='none')sec.classList.add(sec.classList.contains('slide')?'hx-flex':'hx-block');
+ const n=f.parentElement;if(n&&n.dataset.kb!=null)applySteps(n)}
+function applySteps(n){const f=n.querySelector('iframe');let d;try{d=f&&f.contentDocument}catch{return}if(!d||!d.body)return;
+ const kb=+n.dataset.kb||0,cur=+n.dataset.cur||0,ghost=n.dataset.ghost==='1';
+ d.querySelectorAll('[data-step]').forEach(x=>{const on=kb+(+x.getAttribute('data-step')||1)-1<cur;x.classList.toggle('on',on);x.style.opacity=ghost&&!on?'.25':'';x.style.transform=ghost&&!on?'none':''})}
+function geomNode(e){const n=nodeOf(e.id);if(!n)return;Object.assign(n.style,{left:e.x+'px',top:e.y+'px',width:e.w+'px',height:e.h+'px'});const f=n.querySelector('iframe');if(f)f.style.transform=`scale(${e.w/e.nw},${e.h/e.nh})`}
 
 /* ---------- 편집 화면 ---------- */
 function renderStage(){
@@ -287,9 +315,9 @@ function startResize(ev,h){
    if(h.includes('s')){const b=snap1([y+hh],c.ys,T);if(b){hh+=b.d;gy=b.c}}
    if(h.includes('n')){const b=snap1([y],c.ys,T);if(b){y+=b.d;hh-=b.d;gy=b.c}}
   }
-  if(h.length===2&&((e.type==='image')!==e2.shiftKey)){const r=o.w/o.h;if(Math.abs(w-o.w)/o.w>Math.abs(hh-o.h)/o.h)hh=w/r;else w=hh*r;if(h.includes('w'))x=o.x+o.w-w;if(h.includes('n'))y=o.y+o.h-hh;gx=gy=null}
+  if(h.length===2&&((e.type==='image'||e.type==='html')!==e2.shiftKey)){const r=o.w/o.h;if(Math.abs(w-o.w)/o.w>Math.abs(hh-o.h)/o.h)hh=w/r;else w=hh*r;if(h.includes('w'))x=o.x+o.w-w;if(h.includes('n'))y=o.y+o.h-hh;gx=gy=null}
   if(w<12){if(h.includes('w'))x-=12-w;w=12}if(hh<minH){if(h.includes('n'))y-=minH-hh;hh=minH}
-  Object.assign(e,{x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(hh)});replaceNode(e);drawSel();drawGuides(gx,gy);
+  Object.assign(e,{x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(hh)});if(e.type==='html')geomNode(e);else replaceNode(e);drawSel();drawGuides(gx,gy);
  },()=>{drawGuides(null,null);commit();updateThumb(cur);renderProps()});
 }
 function startMarquee(ev){
@@ -301,7 +329,7 @@ function startMarquee(ev){
  },()=>{box&&box.remove();if(box)renderProps()});
 }
 function openAt(x,y){const t=document.elementFromPoint(x,y),n=t&&t.closest('#slideRoot .el');if(!n)return;const e=getEl(n.dataset.id);if(!e)return;
- if(e.type==='text')startEdit(e.id);else if(e.type==='table'){const td=t.closest('td');if(td)startCell(e.id,td)}else if(e.type==='image'){sel=[e.id];drawSel();pickImage('replace')}}
+ if(e.type==='text'||e.type==='html')startEdit(e.id);else if(e.type==='table'){const td=t.closest('td');if(td)startCell(e.id,td)}else if(e.type==='image'){sel=[e.id];drawSel();pickImage('replace')}}
 stage.addEventListener('dblclick',ev=>{if(editing||cellEd)return;openAt(ev.clientX,ev.clientY)});
 stage.addEventListener('contextmenu',ev=>{ev.preventDefault();if(editing||cellEd)return;const n=ev.target.closest('.el');if(n&&!sel.includes(n.dataset.id)){sel=[n.dataset.id];drawSel();renderProps()}
  const has=sel.length>0;openMenu([{l:'복사',k:'Ctrl+C',dis:!has,act:()=>{copySel();toast('복사했어요')}},{l:'붙여넣기',k:'Ctrl+V',dis:!clip,act:pasteClip},{l:'복제',k:'Ctrl+D',dis:!has,act:dupSel},{l:'삭제',k:'Delete',dis:!has,danger:true,act:delSel},'-',
@@ -321,11 +349,22 @@ stage.addEventListener('keydown',ev=>{const mod=ev.ctrlKey||ev.metaKey,k=ev.key.
 
 /* 글자·표 칸 편집 */
 function selectAllIn(el){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)}
-function startEdit(id){const e=getEl(id);if(!e||e.type!=='text')return;endEdit();endCell();editing=id;sel=[id];
+function startEdit(id){const e=getEl(id);if(e&&e.type==='html')return startHtmlEdit(e);if(!e||e.type!=='text')return;endEdit();endCell();editing=id;sel=[id];
  const n=nodeOf(id);n.classList.remove('ph');const tx=n.firstElementChild;tx.classList.remove('empty');tx.contentEditable='true';tx.spellcheck=false;
  drawSel();tx.focus({preventScroll:true});selectAllIn(tx);renderProps()}
 function endEdit(){if(!editing)return;const id=editing;editing=null;const e=getEl(id),n=nodeOf(id);
+ if(e&&n&&e.type==='html'){endHtmlEdit(e,n);drawSel();return}
  if(e&&n){const tx=n.firstElementChild;const t=getText(tx);tx.contentEditable='false';e.text=t;replaceNode(e);commit();updateThumb(cur)}drawSel()}
+function startHtmlEdit(e){endEdit();endCell();const n=nodeOf(e.id),f=n&&n.querySelector('iframe');let d=null;try{d=f&&f.contentDocument}catch{}
+ if(!d||!d.body||d.readyState!=='complete'){toast('장표를 불러오는 중이에요. 잠시 뒤 다시 두 번 클릭하세요');return}
+ editing=e.id;sel=[e.id];f.style.pointerEvents='auto';d.body.contentEditable='true';d.body.spellcheck=false;drawSel();
+ if(!f._wired){f._wired=1;
+  d.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();const id=editing;endEdit();if(id){sel=[id];drawSel()}}});
+  d.addEventListener('paste',ev=>{ev.preventDefault();const t=(ev.clipboardData&&ev.clipboardData.getData('text/plain'))||'';d.execCommand('insertText',false,t)});
+  f.contentWindow.addEventListener('blur',()=>setTimeout(()=>{if(editing===e.id&&document.activeElement!==f)endEdit()},0))}
+ f.focus();d.body.focus();renderProps();toast('글자를 고친 뒤 바깥을 누르거나 Esc를 누르세요')}
+function endHtmlEdit(e,n){const f=n.querySelector('iframe');try{const d=f.contentDocument;d.body.removeAttribute('contenteditable');d.querySelectorAll('.hx-flex,.hx-block').forEach(x=>x.classList.remove('hx-flex','hx-block'));
+ const b=cleanHtml(d.body.innerHTML);if(b!==e.body){e.body=b;commit();updateThumb(cur)}}catch{}replaceNode(e)}
 function startCell(id,td){endEdit();endCell();cellEd={id,r:+td.dataset.r,c:+td.dataset.c};lastCell={...cellEd};sel=[id];td.contentEditable='true';drawSel();td.focus({preventScroll:true});selectAllIn(td);renderProps()}
 function endCell(){if(!cellEd)return;const{id,r,c}=cellEd;cellEd=null;const e=getEl(id),n=nodeOf(id);const td=n&&n.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
  if(e&&td){td.contentEditable='false';const t=getText(td);if(e.rows[r]&&t!==e.rows[r][c]){e.rows[r][c]=t;commit();updateThumb(cur)}}drawSel()}
@@ -383,17 +422,14 @@ async function useImageFile(file,target){
  const ar=im.w/im.h;let w=Math.min(W*.6,im.w),h=w/ar;if(h>H*.7){h=H*.7;w=h*ar}const o=cascade();
  addEl(mk('image',{src:id,ar,x:Math.round((W-w)/2)+o,y:Math.round((H-h)/2)+o,w:Math.round(w),h:Math.round(h)}));
 }
-$('#canvasArea').addEventListener('dragover',ev=>{ev.preventDefault()});
-$('#canvasArea').addEventListener('drop',ev=>{ev.preventDefault();const fs=[...(ev.dataTransfer?ev.dataTransfer.files:[])];
- fs.forEach(f=>{if(/^image\//.test(f.type))useImageFile(f,'new');else if(/\.json$/i.test(f.name))openJsonFile(f)})});
 
 /* 복사·붙여넣기 */
 function usedAssets(d=deck,map=assets){const ids=new Set();if(d.master&&d.master.logo)ids.add(d.master.logo);d.slides.forEach(s=>{if(s.bgImg)ids.add(s.bgImg);(s.els||[]).forEach(e=>{if(e.type==='image'&&e.src)ids.add(e.src)})});const o={};ids.forEach(id=>{if(map[id])o[id]=map[id]});return o}
 function copySel(){
- if(focusArea==='slides'){const s=curSlide();clip={kind:'slide',id:uid(),slide:clone(s),assets:usedAssets({slides:[s]})};return true}
+ if(focusArea==='slides'){const s=curSlide();clip={kind:'slide',id:uid(),slide:clone(s),assets:usedAssets({slides:[s]}),hdocs:usedHdocs({slides:[s]})};return true}
  const els=sel.map(getEl).filter(Boolean);if(!els.length)return false;
- clip={kind:'els',id:uid(),els:clone(els),assets:usedAssets({slides:[{els}]}),n:0};return true}
-function pasteClip(){if(!clip)return;Object.assign(assets,clip.assets);
+ clip={kind:'els',id:uid(),els:clone(els),assets:usedAssets({slides:[{els}]}),hdocs:usedHdocs({slides:[{els}]}),n:0};return true}
+function pasteClip(){if(!clip)return;Object.assign(assets,clip.assets);Object.assign(hdocs,clip.hdocs||{});
  if(clip.kind==='slide'){const s=clone(clip.slide);s.id=uid();s.els.forEach(e=>e.id=uid());deck.slides.splice(cur+1,0,s);cur++;sel=[];commit();renderAll();return}
  clip.n++;const o=clip.n*20,els=clone(clip.els).map(e=>Object.assign(e,{id:uid(),x:e.x+o,y:e.y+o}));curSlide().els.push(...els);sel=els.map(e=>e.id);commit();renderStage();renderProps();updateThumb(cur)}
 const editorIdle=t=>!SH.on&&!modals.length&&!isTyping(t);
@@ -409,14 +445,19 @@ document.addEventListener('paste',ev=>{if(!editorIdle(ev.target))return;const dt
 function setTs(){const b=thumbs.querySelector('.bx');if(b&&b.clientWidth)thumbs.style.setProperty('--ts',b.clientWidth/W)}
 new ResizeObserver(setTs).observe(thumbs);
 function renderThumbs(){
- thumbs.innerHTML='';
- deck.slides.forEach((s,i)=>{const t=document.createElement('div');t.className='th'+(i===cur?' on':'')+(s.hidden?' hid':'');t.dataset.i=i;t.tabIndex=0;t.setAttribute('role','option');t.setAttribute('aria-label',`슬라이드 ${i+1}`);
-  t.innerHTML=`<span class="no">${i+1}</span><div class="bx"></div><button class="mo" aria-label="슬라이드 메뉴">${ic('more')}</button>`;
-  const n=buildSlide(s,{deck,assets,mode:'thumb',index:i});t.querySelector('.bx').appendChild(n);thumbs.appendChild(t);fitAll(n)});
+ const g=JSON.stringify(deck.theme)+JSON.stringify(deck.master)+deck.id,old=new Map($$('.th',thumbs).map(t=>[t.dataset.id,t]));
+ if(renderThumbs.g!==g){renderThumbs.g=g;old.clear();thumbs.innerHTML=''}
+ $$('.dropline',thumbs).forEach(x=>x.remove());
+ deck.slides.forEach((s,i)=>{let t=old.get(s.id);old.delete(s.id);
+  if(!t){t=document.createElement('div');t.dataset.id=s.id;t.tabIndex=0;t.setAttribute('role','option');t.innerHTML=`<span class="no"></span><div class="bx"></div><button class="mo" aria-label="슬라이드 메뉴">${ic('more')}</button>`}
+  t.className='th'+(i===cur?' on':'')+(s.hidden?' hid':'');t.dataset.i=i;t.setAttribute('aria-label',`슬라이드 ${i+1}`);t.querySelector('.no').textContent=i+1;
+  if(thumbs.children[i]!==t)thumbs.insertBefore(t,thumbs.children[i]||null);
+  const sig=JSON.stringify(s)+'|'+i;if(t._sig!==sig){t._sig=sig;const bx=t.querySelector('.bx');bx.innerHTML='';const n=buildSlide(s,{deck,assets,mode:'thumb',index:i});bx.appendChild(n);fitAll(n)}});
+ old.forEach(t=>t.remove());
  $('#slideCount').textContent=deck.slides.length+'장';setTs();
 }
 const thQ=new Set();let thT=0;
-function updateThumb(i){thQ.add(i);clearTimeout(thT);thT=setTimeout(()=>{thQ.forEach(k=>{const t=$$('.th',thumbs)[k];if(!t||!deck.slides[k])return;const bx=t.querySelector('.bx');bx.innerHTML='';const n=buildSlide(deck.slides[k],{deck,assets,mode:'thumb',index:k});bx.appendChild(n);fitAll(n)});thQ.clear()},150)}
+function updateThumb(i){thQ.add(i);clearTimeout(thT);thT=setTimeout(()=>{thQ.forEach(k=>{const t=$$('.th',thumbs)[k];if(!t||!deck.slides[k])return;const bx=t.querySelector('.bx');bx.innerHTML='';const n=buildSlide(deck.slides[k],{deck,assets,mode:'thumb',index:k});bx.appendChild(n);fitAll(n);t._sig=JSON.stringify(deck.slides[k])+'|'+k});thQ.clear()},150)}
 function slideMenu(i){const n=deck.slides.length;return[{l:'새 슬라이드',ic:'plus',act:()=>addSlide('content',i+1)},{l:'슬라이드 복제',k:'Ctrl+D',ic:'copy',act:()=>dupSlide(i)},{l:deck.slides[i].hidden?'숨기기 해제':'발표할 때 숨기기',act:()=>toggleHidden(i)},'-',
  {l:'위로 이동',dis:i===0,act:()=>moveSlide(i,i-1)},{l:'아래로 이동',dis:i===n-1,act:()=>moveSlide(i,i+1)},'-',{l:'여기서부터 발표',ic:'play',act:()=>startShow(i)},{l:'슬라이드 삭제',k:'Delete',ic:'trash',dis:n<2,danger:true,act:()=>delSlide(i)}]}
 thumbs.addEventListener('pointerdown',ev=>{
@@ -458,7 +499,7 @@ function renderProps(){
   <div class="row" style="margin-top:6px"><button class="bt" data-act="transAll">모든 슬라이드에 적용</button></div>
   ${ck('hidden','발표할 때 이 슬라이드 숨기기',s.hidden,'s')}
   <h4>디자인</h4><div class="row"><button class="bt" data-act="theme">${ic('theme')}테마 · ${esc(deck.theme.n)}</button><button class="bt" data-act="master">${ic('master')}마스터</button></div>
-  <h4>도움말</h4><p class="hint">빈 곳을 끌면 여러 요소를 한 번에 골라요. Shift로 추가 선택, Alt를 누르고 끌면 스냅이 꺼져요. 이미지는 붙여넣기(Ctrl+V)나 끌어다 놓기로도 넣을 수 있어요.</p><button class="bt" data-act="keys">${ic('key')}단축키 보기</button>`;
+  <h4>도움말</h4><p class="hint">빈 곳을 끌면 여러 요소를 한 번에 골라요. Shift로 추가 선택, Alt를 누르고 끌면 스냅이 꺼져요. 이미지·HTML 발표자료·.json 파일은 끌어다 놓으면 바로 열려요.</p><button class="bt" data-act="keys">${ic('key')}단축키 보기</button>`;
  }else{
   const one=els.length===1?els[0]:null,type=els.every(e=>e.type===els[0].type)?els[0].type:null,e=els[0];
   h=`<h3>${one?TYPE_N[one.type]:els.length+'개 선택'}${x}</h3>`;
@@ -474,6 +515,7 @@ function renderProps(){
   else if(type==='image')h+=`<h4>이미지</h4>${seg('fit',e.fit,[['cover','꽉 채우기'],['contain','전체 보이기']])}<div class="g2">${nf('radius','모서리',e.radius||0,{min:0})}${nf('sw','테두리',e.sw||0,{min:0})}</div>${cf('stroke','테두리 색',e.stroke)}<div class="row">${one?'<button class="bt" data-act="replaceImg">이미지 바꾸기</button><button class="bt" data-act="natSize">원래 비율로</button>':''}</div>`;
   else if(type==='table')h+=`<h4>표</h4>${nf('fs','글자 크기',e.fs,{min:8,max:120})}${cf('color','글자색',e.color)}${ck('head','첫 행을 머리글로',e.head)}${cf('headFill','머리글 색',e.headFill)}${ck('band','줄무늬 행',e.band)}${cf('stroke','선 색',e.stroke)}
    ${one?`<div class="g2"><button class="bt" data-act="row+">행 추가</button><button class="bt" data-act="row-">행 삭제</button><button class="bt" data-act="col+">열 추가</button><button class="bt" data-act="col-">열 삭제</button></div><p class="hint">칸을 두 번 클릭하면 고칠 수 있어요. Tab으로 다음 칸, 마지막 칸에서 Tab을 누르면 행이 늘어나요.</p>`:''}`;
+  if(type==='html')h+=`<h4>HTML 장표</h4><p class="hint">가져온 HTML을 원본 디자인 그대로 보여 줘요.${e.steps?` 발표할 때 순차 등장 ${e.steps}단계가 있어요.`:''} 두 번 클릭하면 글자를 고칠 수 있어요.</p><div class="row"><button class="bt" data-act="edit">${ic('text')}글자 고치기</button>${one?`<button class="bt" data-act="hconv">편집 가능하게 변환</button>`:''}</div>`;
   const ord=one&&e.anim?curSlide().els.filter(z=>z.anim).indexOf(e)+1:0;
   h+=`<h4>등장 효과 (발표할 때)</h4>${selF('anim',e.anim||'',[['','없음'],['fade','나타내기'],['up','올라오기'],['zoom','확대']])}${ord?`<p class="hint">클릭 ${ord}번째에 나타나요. 순서는 정렬 순서(앞·뒤)를 따라요.</p>`:''}`;
   h+=`<h4>정렬 순서</h4><div class="g4">${[['front','맨 앞'],['fwd','앞으로'],['bwd','뒤로'],['back','맨 뒤']].map(([a,l])=>`<button class="bt" data-act="z-${a}">${l}</button>`).join('')}</div>
@@ -504,7 +546,7 @@ function act(a){
   natSize:()=>{const e=getEl(sel[0]);if(e){e.h=Math.round(e.w/(e.ar||1.5));replaceNode(e);drawSel();commit();updateThumb(cur);renderProps()}},
   bgImg:()=>pickImage('bg'),bgImgDel:()=>{curSlide().bgImg='';renderStage();commit();updateThumb(cur);renderProps()},
   transAll:()=>{const t=curSlide().transition;deck.slides.forEach(s=>s.transition=t);commit();toast('모든 슬라이드에 같은 전환 효과를 적용했어요')},
-  theme:themeDlg,master:masterDlg,keys:keysDlg};
+  theme:themeDlg,master:masterDlg,keys:keysDlg,hconv:convertHtmlEl};
  m[a]&&m[a]();
 }
 
@@ -513,7 +555,7 @@ function commit(key){
  const snap=JSON.stringify(deck);if(snap===hist[hi])return;const now=Date.now();
  if(!backedUp&&hist[0]){backedUp=true;addVersion('열 때 자동 백업',true,JSON.parse(hist[0]))}
  if(key&&key===lastKey&&now-lastT<900&&hi>0)hist[hi]=snap;
- else{hist=hist.slice(0,hi+1);hist.push(snap);if(hist.length>200)hist.shift();hi=hist.length-1}
+ else{hist=hist.slice(0,hi+1);hist.push(snap);if(hist.length>200)hist.shift();if(snap.length>2e5){let t=hist.reduce((a,x)=>a+x.length,0);while(hist.length>5&&t>6e7)t-=hist.shift().length}hi=hist.length-1}
  lastKey=key||'';lastT=now;dirty=true;scheduleSave();updUndo();
 }
 function restore(){deck=JSON.parse(hist[hi]);lastKey='';cur=clamp(cur,0,deck.slides.length-1);editing=null;cellEd=null;renderAll();scheduleSave();updUndo()}
@@ -532,11 +574,11 @@ function setSave(t,w){const s=$('#saveState');s.textContent=t;s.classList.toggle
 let saveT=0,pending=false;
 function scheduleSave(){pending=true;clearTimeout(saveT);if(DB.ok)setSave('저장 중…');saveT=setTimeout(saveNow,600)}
 async function saveNow(){clearTimeout(saveT);if(!deck)return;if(!DB.ok){setSave('자동저장 꺼짐 · 파일로 저장하세요',true);return}
- try{await DB.put('decks',{id:deck.id,title:deck.title,updated:Date.now(),n:deck.slides.length,deck,assets:usedAssets()});await DB.put('kv',deck.id,'last');pending=false;setSave('저장됨 '+hhmm(new Date()));
+ try{await DB.put('decks',{id:deck.id,title:deck.title,updated:Date.now(),n:deck.slides.length,deck,assets:usedAssets(),hdocs:usedHdocs()});await DB.put('kv',deck.id,'last');pending=false;setSave('저장됨 '+hhmm(new Date()));
   if(dirty&&Date.now()-lastAuto>10*60e3){lastAuto=Date.now();dirty=false;addVersion('자동 백업',true)}}
  catch(e){setSave(e&&e.name==='QuotaExceededError'?'저장 공간 부족 · 파일로 저장하세요':'저장 실패',true)}}
 async function addVersion(name,auto,d){if(!DB.ok)return;const dk=d||clone(deck);
- try{await DB.put('versions',{vid:Date.now().toString(36)+uid(),deckId:deck.id,name,auto:!!auto,t:Date.now(),n:dk.slides.length,deck:dk,assets:usedAssets(dk)});
+ try{await DB.put('versions',{vid:Date.now().toString(36)+uid(),deckId:deck.id,name,auto:!!auto,t:Date.now(),n:dk.slides.length,deck:dk,assets:usedAssets(dk),hdocs:usedHdocs(dk)});
   if(auto){const autos=(await DB.all('versions')).filter(v=>v.deckId===deck.id&&v.auto).sort((a,b)=>b.t-a.t);for(const v of autos.slice(10))await DB.del('versions',v.vid)}}catch{}}
 addEventListener('pagehide',()=>{if(SH.mode==='audience')return;endEdit();if(pending)saveNow()});
 
@@ -575,7 +617,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');
 
 const MENUS={
  file:()=>[{l:'새 프레젠테이션',ic:'plus',act:newDeck},{l:'내 프레젠테이션…',ic:'folder',act:libraryDlg},{l:'버전 기록…',ic:'clock',act:versionsDlg},'-',
-  {l:'파일 열기 (.json)…',ic:'upl',act:()=>jsonInput.click()},{l:'파일로 저장 (.json)',ic:'down',act:saveJson},'-',
+  {l:'파일 열기 (.json)…',ic:'upl',act:()=>jsonInput.click()},{l:'HTML 파일 열기…',ic:'upl',act:()=>htmlInput.click()},{l:'파일로 저장 (.json)',ic:'down',act:saveJson},'-',
   {l:'PDF로 내보내기…',ic:'file',act:exportDlg},{l:'현재 슬라이드를 PNG로',ic:'image',act:savePng},'-',
   {l:'현재 슬라이드부터 발표',k:'Shift+F5',ic:'play',act:()=>startShow(cur)},{l:'이 창을 청중 화면으로',ic:'screen',act:startAudience},{l:'단축키',ic:'key',act:keysDlg}],
  newslide:()=>[{head:'레이아웃을 골라 추가'},...LAYOUTS.map(([id,n])=>{const box=document.createElement('span');box.className='lp';
@@ -618,25 +660,25 @@ async function versionsDlg(){endEdit();const m=modal({title:'버전 기록'});
   <div>${list.length?list.map(v=>`<div class="vi"><div><b>${esc(v.name)}</b><span>${fmtDate(v.t)} · 슬라이드 ${v.n}장</span></div><button class="bt" data-r="${esc(v.vid)}">되돌리기</button><button class="bt dan" data-d="${esc(v.vid)}" aria-label="삭제">${ic('trash')}</button></div>`).join(''):'<p class="hint">아직 저장된 버전이 없어요.</p>'}</div>`;
   m.body.querySelector('#vSave').onclick=async()=>{const n=m.body.querySelector('#vName').value.trim()||'수동 저장 '+hhmm(new Date());await addVersion(n,false);toast('버전을 저장했어요');draw()};
   m.body.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const v=list.find(x=>x.vid===b.dataset.r);if(!v||!await ask('이 버전으로 되돌릴까요? 지금 상태는 실행취소(Ctrl+Z)로 다시 돌아올 수 있어요.','되돌리기'))return;
-   Object.assign(assets,v.assets||{});const d=normalize(clone(v.deck));d.id=deck.id;deck=d;cur=0;sel=[];commit();renderAll();m.close();toast('“'+v.name+'” 버전으로 되돌렸어요')});
+   Object.assign(assets,v.assets||{});Object.assign(hdocs,v.hdocs||{});const d=normalize(clone(v.deck));d.id=deck.id;deck=d;cur=0;sel=[];commit();renderAll();m.close();toast('“'+v.name+'” 버전으로 되돌렸어요')});
   m.body.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(!await ask('이 버전을 지울까요?','지우기',true))return;await DB.del('versions',b.dataset.d);draw()});
  };draw()}
-async function newDeck(){endEdit();await saveNow();const d=blankDeck('새 프레젠테이션');d.theme=clone(deck.theme);loadDeck(d,{});await saveNow();toast('새 프레젠테이션을 만들었어요')}
-function loadDeck(d,a){deck=normalize(d);assets={};Object.entries(a||{}).forEach(([k,v])=>{if(typeof v==='string'&&v.startsWith('data:image/'))assets[k]=v});
+async function newDeck(){endEdit();await saveNow();const d=blankDeck('새 프레젠테이션');d.theme=clone(deck.theme);loadDeck(d,{},{});await saveNow();toast('새 프레젠테이션을 만들었어요')}
+function loadDeck(d,a,h){deck=normalize(d);assets={};hdocs={};renderThumbs.g=null;Object.entries(h||{}).forEach(([k,v])=>{if(v&&typeof v.head==='string')hdocs[k]={head:v.head,cls:String(v.cls||''),kind:v.kind==='page'?'page':'deck'}});Object.entries(a||{}).forEach(([k,v])=>{if(typeof v==='string'&&v.startsWith('data:image/'))assets[k]=v});
  cur=0;sel=[];editing=null;cellEd=null;hist=[JSON.stringify(deck)];hi=0;lastKey='';backedUp=false;dirty=false;lastAuto=Date.now();renderAll();layoutStage()}
 async function libraryDlg(){endEdit();await saveNow();const m=modal({title:'내 프레젠테이션',wide:true});
  const draw=async()=>{if(!DB.ok){m.body.innerHTML='<p class="hint">이 브라우저에서는 저장소를 쓸 수 없어요. 파일로 저장하고 열어 주세요.</p>';return}
   let list=[];try{list=(await DB.all('decks')).sort((a,b)=>b.updated-a.updated)}catch{}
   m.body.innerHTML=`<div class="row"><button class="bt pri" data-a="new">${ic('plus')}새 프레젠테이션</button><button class="bt" data-a="open">${ic('upl')}파일 열기 (.json)</button></div>
   <div class="lib">${list.map((r,i)=>`<div class="li ${r.id===deck.id?'cur':''}"><button class="lt" data-o="${i}"><span class="lpv"></span><b>${esc(r.title)}</b><span>${fmtDate(r.updated)} · ${r.n}장${r.id===deck.id?' · 지금 열림':''}</span></button><div class="la"><button class="b sm" data-cp="${i}" title="복제" aria-label="복제">${ic('copy')}</button><button class="b sm" data-del="${i}" title="삭제" aria-label="삭제">${ic('trash')}</button></div></div>`).join('')}</div>`;
-  $$('.lpv',m.body).forEach((box,i)=>{const r=list[i];try{const d=normalize(clone(r.deck));const n=buildSlide(d.slides[0],{deck:d,assets:r.assets||{},mode:'thumb',index:0});box.appendChild(n);box.style.setProperty('--ps',box.clientWidth/W);fitAll(n)}catch{}});
+  $$('.lpv',m.body).forEach((box,i)=>{const r=list[i];try{const d=normalize(clone(r.deck));const n=buildSlide(d.slides[0],{deck:d,assets:r.assets||{},hdocs:r.hdocs||{},mode:'thumb',index:0});box.appendChild(n);box.style.setProperty('--ps',box.clientWidth/W);fitAll(n)}catch{}});
   m.body.querySelector('[data-a=new]').onclick=()=>{m.close();newDeck()};
   m.body.querySelector('[data-a=open]').onclick=()=>{m.close();jsonInput.click()};
-  $$('[data-o]',m.body).forEach(b=>b.onclick=async()=>{const r=list[+b.dataset.o];if(r.id!==deck.id){await saveNow();loadDeck(r.deck,r.assets);await saveNow()}m.close()});
+  $$('[data-o]',m.body).forEach(b=>b.onclick=async()=>{const r=list[+b.dataset.o];if(r.id!==deck.id){await saveNow();loadDeck(r.deck,r.assets,r.hdocs);await saveNow()}m.close()});
   $$('[data-cp]',m.body).forEach(b=>b.onclick=async()=>{const r=clone(list[+b.dataset.cp]);r.id=uid();r.deck.id=r.id;r.title=r.deck.title=r.title+' 사본';r.updated=Date.now();await DB.put('decks',r);draw()});
   $$('[data-del]',m.body).forEach(b=>b.onclick=async()=>{const r=list[+b.dataset.del];if(!await ask(`“${r.title}”을(를) 지울까요? 버전 기록도 함께 지워져요.`,'지우기',true))return;
    await DB.del('decks',r.id);try{for(const v of(await DB.all('versions')).filter(v=>v.deckId===r.id))await DB.del('versions',v.vid)}catch{}
-   if(r.id===deck.id){const rest=list.filter(x=>x.id!==r.id);if(rest.length)loadDeck(rest[0].deck,rest[0].assets);else loadDeck(blankDeck(),{});await saveNow()}draw()});
+   if(r.id===deck.id){const rest=list.filter(x=>x.id!==r.id);if(rest.length)loadDeck(rest[0].deck,rest[0].assets,rest[0].hdocs);else loadDeck(blankDeck(),{});await saveNow()}draw()});
  };draw()}
 
 /* ---------- 파일 저장·열기·내보내기 ---------- */
@@ -645,14 +687,15 @@ function saveFile(name,data){
  const blob=data instanceof Blob?data:new Blob([data],{type:'application/octet-stream'}),url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('파일을 내려받았어요');
 }
-function saveJson(){endEdit();saveFile(fname(deck.title)+'.json',JSON.stringify({app:'webslide',v:1,deck,assets:usedAssets()}))}
+function saveJson(){endEdit();saveFile(fname(deck.title)+'.json',JSON.stringify({app:'webslide',v:1,deck,assets:usedAssets(),hdocs:usedHdocs()}))}
 const jsonInput=Object.assign(document.createElement('input'),{type:'file',accept:'.json,application/json'});
 jsonInput.onchange=()=>{const f=jsonInput.files[0];jsonInput.value='';f&&openJsonFile(f)};
-async function openJsonFile(f){try{const o=JSON.parse(await f.text()),d=o&&(o.deck||o);if(!d||!Array.isArray(d.slides))throw 0;await saveNow();d.id=uid();loadDeck(d,o.assets||{});await saveNow();toast('“'+deck.title+'”을(를) 열었어요')}catch{toast('웹슬라이드 파일(.json)이 아니에요')}}
+async function openJsonFile(f){try{const o=JSON.parse(await f.text()),d=o&&(o.deck||o);if(!d||!Array.isArray(d.slides))throw 0;await saveNow();d.id=uid();loadDeck(d,o.assets||{},o.hdocs||{});await saveNow();toast('“'+deck.title+'”을(를) 열었어요')}catch{toast('웹슬라이드 파일(.json)이 아니에요')}}
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('lib'));document.head.appendChild(s)})}
 async function libs(){if(!window.html2canvas)await loadScript('vendor/html2canvas.min.js');if(!window.jspdf)await loadScript('vendor/jspdf.umd.min.js')}
 async function rasterSlide(i,q){
- const xh=$('#xhost');xh.innerHTML='';const n=buildSlide(deck.slides[i],{deck,assets,mode:'export',index:i});xh.appendChild(n);fitAll(n);
+ const s=deck.slides[i],hr={};for(const e of s.els)if(e.type==='html'){try{hr[e.id]=await rasterHtml(e,q,hdocs)}catch{}}
+ const xh=$('#xhost');xh.innerHTML='';const n=buildSlide(s,{deck,assets,mode:'export',index:i,hraster:hr});xh.appendChild(n);fitAll(n);
  try{return await window.html2canvas(n,{scale:q,backgroundColor:null,logging:false,useCORS:true,scrollX:0,scrollY:0,windowWidth:Math.max(innerWidth,1300),windowHeight:Math.max(innerHeight,760),
   ignoreElements:el=>el.id==='app'||el.id==='show'||el.id==='pv'||el.id==='menu'||(el.classList&&el.classList.contains('ovl'))})}finally{xh.innerHTML=''}}
 const PF="'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
@@ -711,10 +754,156 @@ function exportDlg(){endEdit();const m=modal({title:'PDF로 내보내기',foot:t
 }
 async function savePng(){endEdit();toast('그리는 중…');try{await libs();try{await document.fonts.ready}catch{}const cv=await rasterSlide(cur,2);const blob=await new Promise(r=>cv.toBlob(r,'image/png'));await saveFile(`${fname(deck.title)} ${cur+1}.png`,blob)}catch{toast('PNG를 만들지 못했어요')}}
 
+/* ---------- HTML 파일 열기 (디자인 그대로 / 편집 가능하게 변환) ---------- */
+const htmlInput=Object.assign(document.createElement('input'),{type:'file',accept:'.html,.htm,text/html'});
+htmlInput.onchange=()=>{const f=htmlInput.files[0];htmlInput.value='';f&&importHtmlDlg(f)};
+async function readHtmlText(file){const buf=await file.arrayBuffer(),head=new TextDecoder('latin1').decode(buf.slice(0,4096)),m=/charset\s*=\s*["']?([\w-]+)/i.exec(head);
+ try{return new TextDecoder(m?m[1].toLowerCase():'utf-8').decode(buf)}catch{return new TextDecoder('utf-8').decode(buf)}}
+const HX_BAD='script,iframe,frame,frameset,object,embed,form,input,button,textarea,select,link,meta,base,noscript,template,dialog,portal,applet,style,title';
+function cleanTree(root){root.querySelectorAll(HX_BAD).forEach(x=>x.remove());
+ [root,...root.querySelectorAll('*')].forEach(x=>{for(const a of[...x.attributes]){const n=a.name.toLowerCase(),v=a.value.replace(/\s+/g,'');
+  if(n.startsWith('on')||['srcdoc','formaction','ping','srcset','contenteditable','autofocus'].includes(n)){x.removeAttribute(a.name);continue}
+  if(/^(href|xlink:href|src|action|poster|background|data)$/.test(n)){if(/^(javascript|vbscript|data:text\/html)/i.test(v)){x.removeAttribute(a.name);continue}
+   if((n==='src'||n==='poster'||n==='background')&&!/^(data:image\/|https:\/\/)/i.test(v))x.removeAttribute(a.name)}}})}
+function cleanHtml(html){const d=new DOMParser().parseFromString('<!doctype html><body>'+html,'text/html');cleanTree(d.body);return d.body.innerHTML}
+const fixUrl=u=>String(u||'').replace(/^\/\//,'https://').replace(/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v?([\d.]+)\//gi,'cdn.jsdelivr.net/npm/pretendard@$1/');
+function parseHtmlFile(text,name){
+ text=String(text).replace(/<(body|frameset)\b[^>]*>/gi,m=>m.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,''));   // body onload 등은 파싱만 해도 창에 걸려 미리 뺀다
+ const doc=new DOMParser().parseFromString(text,'text/html');
+ const css=fixUrl([...doc.querySelectorAll('style')].map(x=>x.textContent).join('\n')).replace(/<\/style/gi,'<\\/style');
+ const links=[...doc.querySelectorAll('link[rel~="stylesheet"][href]')].map(l=>fixUrl(l.getAttribute('href'))).filter(u=>/^https:\/\//i.test(u));
+ const head=links.map(u=>`<link rel="stylesheet" href="${esc(u)}">`).join('')+(css.trim()?`<style>${css}</style>`:'');
+ const title=(doc.title||'').trim()||String(name||'').replace(/\.html?$/i,'')||'HTML 발표자료';
+ const cls=doc.body?String(doc.body.className||''):'';
+ const secs=[...doc.querySelectorAll('.slide')].filter(x=>!x.parentElement||!x.parentElement.closest('.slide'));
+ const slides=secs.map(x=>{const c=x.cloneNode(true);let notes=c.getAttribute('data-notes')||'';
+  c.querySelectorAll('aside.notes').forEach(a=>{notes+=(notes?'\n':'')+a.textContent.trim();a.remove()});
+  c.classList.add('active');cleanTree(c);
+  const steps=Math.max(+c.getAttribute('data-steps')||0,0,...[...c.querySelectorAll('[data-step]')].map(z=>+z.getAttribute('data-step')||0));
+  return{body:c.outerHTML,steps:Math.min(steps,60),notes:notes.trim()}});
+ const b=doc.body?doc.body.cloneNode(true):doc.createElement('body');cleanTree(b);
+ return{title,head,cls,slides,page:b.innerHTML};
+}
+function rgbHex(c){const m=/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/.exec(c||'');if(!m)return'';
+ if(m[4]!==undefined&&parseFloat(m[4])/(m[4].endsWith('%')?100:1)<.05)return'';return'#'+[m[1],m[2],m[3]].map(v=>clamp(Math.round(+v),0,255).toString(16).padStart(2,'0')).join('')}
+const mapFont=ff=>{const f=String(ff||'').split(',')[0].replace(/["']/g,'').trim().toLowerCase();
+ return/serif kr|myeongjo|명조|batang|바탕|serif$/.test(f)&&!/sans/.test(f)?'serif':/black han/.test(f)?'black':/gowun/.test(f)?'gowun':/nanum pen/.test(f)?'pen':/^inter/.test(f)?'inter':'pretendard'};
+function loadFrame(e,hd){return new Promise(res=>{const f=document.createElement('iframe');f.setAttribute('sandbox','allow-same-origin');
+ f.style.cssText=`position:absolute;left:0;top:0;width:${e.nw}px;height:${HX_VH}px;border:0`;let done=false;
+ const fin=async()=>{if(done)return;done=true;prepFrame(f);try{await Promise.race([f.contentDocument.fonts.ready,new Promise(r=>setTimeout(r,4000))])}catch{}await new Promise(r=>setTimeout(r,80));res(f)};
+ f.addEventListener('load',fin);f.srcdoc=composeDoc(e,{mode:'export',hdocs:hd});$('#xhost').appendChild(f);setTimeout(fin,9000)})}
+async function rasterHtml(e,q,hd){const f=await loadFrame(e,hd);try{const d=f.contentDocument;
+ const cv=await window.html2canvas(d.documentElement,{scale:q,width:e.nw,height:e.nh,windowWidth:e.nw,windowHeight:HX_VH,x:0,y:0,scrollX:0,scrollY:0,backgroundColor:'#ffffff',logging:false,useCORS:true});
+ return cv.toDataURL('image/jpeg',.92)}finally{f.remove()}}
+async function pageChunks(e,hd){const f=await loadFrame(e,hd);try{const d=f.contentDocument,w=f.contentWindow;
+ const Ht=Math.max(d.documentElement.scrollHeight,d.body.scrollHeight,1),bottoms=[],heads=[];
+ d.body.querySelectorAll('*').forEach(el=>{const r=el.getBoundingClientRect();if(r.height<=0||r.width<=0)return;const t=el.tagName.toUpperCase();
+  if(/^(H1|H2|H3|SECTION|ARTICLE|HR|HEADER|FOOTER)$/.test(t))heads.push(r.top);
+  if(!el.firstElementChild||/^(P|LI|H[1-6]|TR|IMG|FIGURE|PRE|BLOCKQUOTE|TABLE|UL|OL|DL)$/.test(t))bottoms.push(r.bottom)});
+ const br=[0];let s=0,g=0;
+ while(Ht-s>HX_VH+8&&g++<40){const lim=s+HX_VH;let nb=0,hb=0;bottoms.forEach(b=>{if(b>s+240&&b<=lim&&b>nb)nb=b});heads.forEach(t=>{if(t>s+HX_VH*.55&&t<=lim&&t>hb)hb=t});
+  if(hb&&hb>=nb-200)nb=hb;if(!nb||nb<=s+40)nb=lim;nb=Math.round(nb);br.push(nb);s=nb}
+ br.push(Math.round(Math.min(Ht,s+HX_VH)));
+ const bg=rgbHex(w.getComputedStyle(d.body).backgroundColor)||rgbHex(w.getComputedStyle(d.documentElement).backgroundColor)||'#ffffff';
+ return{br,bg}}finally{f.remove()}}
+async function convertPage(e,hd,am){const f=await loadFrame(e,hd);try{
+ const d=f.contentDocument,w=f.contentWindow,nh=e.nh,texts=[],tables=[],imgs=[],out=[];
+ const vis=el=>{const cs=w.getComputedStyle(el);return cs.display!=='none'&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>.05};
+ const isInline=el=>el.tagName==='BR'||(w.getComputedStyle(el).display==='inline'&&!/^img$/i.test(el.tagName));
+ const walk=el=>{if(!vis(el))return;const t=el.tagName.toUpperCase();
+  if(/^(SCRIPT|STYLE|SVG|CANVAS|VIDEO|AUDIO|IFRAME|OBJECT|EMBED|MATH)$/.test(t))return;
+  if(t==='TABLE'){tables.push(el);return}if(t==='IMG'){imgs.push(el);return}
+  if(![...el.children].some(c=>!isInline(c))){if(el.textContent.trim())texts.push(el);return}
+  let run=[];const flush=()=>{if(run.some(n=>n.textContent.trim())){const sp=d.createElement('span');run[0].before(sp);run.forEach(n=>sp.appendChild(n));texts.push(sp)}run=[]};
+  for(const c of[...el.childNodes]){if(c.nodeType===3||(c.nodeType===1&&isInline(c)))run.push(c);else{flush();if(c.nodeType===1)walk(c)}}flush()};
+ walk(d.body);
+ const toText=x=>{const cs=w.getComputedStyle(x),rg=d.createRange();rg.selectNodeContents(x);
+  const rects=[...rg.getClientRects()].filter(r=>r.width>.5&&r.height>.5);if(!rects.length)return null;
+  const fs=parseFloat(cs.fontSize)||16;let lh=cs.lineHeight==='normal'?fs*1.3:parseFloat(cs.lineHeight);if(!(lh>0))lh=fs*1.3;
+  const tops=[];rects.forEach(r=>{if(!tops.some(t=>Math.abs(t-r.top)<lh*.5))tops.push(r.top)});
+  const minTop=Math.min(...rects.map(r=>r.top)),first=rects.find(r=>Math.abs(r.top-minTop)<1)||rects[0];
+  let x0=Math.min(...rects.map(r=>r.left)),x1=Math.max(...rects.map(r=>r.right));
+  if(cs.display!=='inline'){const b=x.getBoundingClientRect(),cl=b.left+parseFloat(cs.paddingLeft)+parseFloat(cs.borderLeftWidth),cr=b.right-parseFloat(cs.paddingRight)-parseFloat(cs.borderRightWidth);if(cr-cl>=x1-x0-1){x0=Math.min(x0,cl);x1=Math.max(x1,cr)}}
+  let text=(x.innerText||x.textContent||'').replace(/ /g,' ').split('\n').map(l=>l.replace(/[ \t]+/g,' ').trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();if(!text)return null;
+  const ta=cs.textAlign,flexC=/flex/.test(cs.display)&&cs.justifyContent==='center';
+  let bullet=false;if(x.tagName==='LI'&&cs.listStyleType!=='none'){if(x.parentElement&&x.parentElement.tagName==='OL'){text=([...x.parentElement.children].filter(c=>c.tagName==='LI').indexOf(x)+(+x.parentElement.getAttribute('start')||1))+'. '+text;x0-=fs*1.5}else{bullet=true;x0-=fs*1.1}}
+  return T({x:Math.round(x0)-1,y:Math.round(minTop-(lh-first.height)/2),w:Math.round(x1-x0)+3,h:Math.max(Math.round(tops.length*lh),Math.round(lh)),text,fs:Math.round(fs*10)/10,color:rgbHex(cs.color)||'#111111',font:mapFont(cs.fontFamily),
+   bold:parseInt(cs.fontWeight)>=600,italic:cs.fontStyle==='italic',underline:/underline/.test(cs.textDecorationLine||''),align:flexC||/center/.test(ta)?'center':/right|end/.test(ta)?'right':'left',valign:'top',lh:Math.round(lh/fs*100)/100,pad:0,autofit:true,bullet})};
+ const toTable=t=>{const r=t.getBoundingClientRect(),rows=[...t.rows].map(tr=>[...tr.cells].map(c=>(c.innerText||'').replace(/ /g,' ').trim()));if(!rows.length)return null;
+  const C=Math.max(...rows.map(x=>x.length),1);rows.forEach(x=>{while(x.length<C)x.push('')});
+  const c0=t.rows[0].cells[0],cb=(t.rows[1]&&t.rows[1].cells[0])||c0;if(!c0)return null;const cs0=w.getComputedStyle(c0),csb=w.getComputedStyle(cb),head=!!t.tHead||c0.tagName==='TH',hf=rgbHex(cs0.backgroundColor);
+  return mk('table',{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height),rows,fs:Math.round((parseFloat(csb.fontSize)||14)*10)/10,color:rgbHex(csb.color)||'#111111',head,headFill:head&&hf?hf:'t:accent',band:false,
+   stroke:rgbHex(csb.borderBottomColor)||rgbHex(csb.borderTopColor)||'#cfd6dd'})};
+ const toImg=im=>{const src=im.getAttribute('src')||'';if(!/^data:image\//i.test(src))return null;const r=im.getBoundingClientRect();if(r.width<2||r.height<2)return null;
+  const id='a'+uid(),cs=w.getComputedStyle(im);am[id]=src;
+  return mk('image',{src:id,ar:(im.naturalWidth/im.naturalHeight)||r.width/r.height,x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height),fit:cs.objectFit==='contain'?'contain':'cover',radius:parseFloat(cs.borderTopLeftRadius)||0})};
+ const inside=z=>z&&z.y>=-4&&z.y<nh-4&&z.x<W&&z.x+z.w>0;
+ const hideI=[],hideT=[];
+ imgs.forEach(im=>{const z=toImg(im);if(inside(z)){out.push(z);hideI.push(im)}});
+ tables.forEach(t=>{const z=toTable(t);if(inside(z)){out.push(z);hideI.push(t)}});
+ texts.forEach(x=>{const z=toText(x);if(inside(z))out.push(z);hideT.push(x)});
+ hideI.forEach(x=>x.style.setProperty('visibility','hidden','important'));
+ hideT.forEach(x=>{const svgs=[...x.querySelectorAll('svg')].map(v=>[v,w.getComputedStyle(v).color]);
+  [x,...x.querySelectorAll('*')].forEach(y=>{if(y.closest('svg'))return;y.style.setProperty('color','transparent','important');y.style.setProperty('text-shadow','none','important')});
+  svgs.forEach(([v,c])=>v.style.setProperty('color',c,'important'))});
+ const cv=await window.html2canvas(d.documentElement,{scale:1.5,width:e.nw,height:nh,windowWidth:e.nw,windowHeight:HX_VH,x:0,y:0,scrollX:0,scrollY:0,backgroundColor:'#ffffff',logging:false,useCORS:true});
+ const kind=(hd[e.doc]||{}).kind,sec=d.body.firstElementChild;
+ const bg=(kind!=='page'&&sec&&rgbHex(w.getComputedStyle(sec).backgroundColor))||rgbHex(w.getComputedStyle(d.body).backgroundColor)||rgbHex(w.getComputedStyle(d.documentElement).backgroundColor)||'#ffffff';
+ return{bg,bgData:cv.toDataURL('image/jpeg',.9),els:out}}finally{f.remove()}}
+async function buildFromHtml(P,o,prog){
+ const key='h'+uid(),hd={[key]:{head:P.head,cls:P.cls,kind:o.asPage?'page':'deck'}},am={},slides=[];let pages;
+ if(!o.asPage)pages=P.slides.map(x=>({body:x.body,nh:H,oy:0,steps:x.steps,notes:x.notes}));
+ else{prog(0,'페이지 길이를 재는 중…');const ck=await pageChunks({type:'html',doc:key,body:P.page,nw:W,nh:H,oy:0},hd);
+  pages=ck.br.slice(0,-1).map((b,i)=>({body:P.page,nh:clamp(ck.br[i+1]-b,40,H),oy:b,steps:0,notes:'',bg:ck.bg}))}
+ if(o.mode==='convert')await libs();
+ for(let i=0;i<pages.length;i++){const p=pages[i];prog(i/pages.length,`슬라이드 ${i+1} / ${pages.length} 만드는 중…`);
+  const sl=mkSlide('blank');sl.notes=p.notes||'';const he=mk('html',{doc:key,body:p.body,nw:W,nh:p.nh,oy:p.oy,steps:o.mode==='design'?p.steps:0,x:0,y:0,w:W,h:p.nh});
+  if(o.mode==='design'){sl.els=[he];if(p.bg)sl.bg=p.bg}
+  else{const r=await convertPage(he,hd,am),id='a'+uid();am[id]=r.bgData;sl.bg=r.bg;sl.els=r.els;
+   if(p.nh>=H-1)sl.bgImg=id;else sl.els.unshift(mk('image',{src:id,ar:W/p.nh,x:0,y:0,w:W,h:p.nh,fit:'cover'}))}
+  slides.push(sl)}
+ prog(1,'마무리하는 중…');return{slides,assets:am,hdocs:o.mode==='design'?hd:{}}}
+async function importHtmlDlg(file){endEdit();endCell();closeMenu();let P;
+ try{P=parseHtmlFile(await readHtmlText(file),file.name)}catch{toast('HTML 파일을 읽지 못했어요');return}
+ const isDeck=P.slides.length>0,m=modal({title:'HTML 파일 열기',foot:true});let target='new';
+ m.body.innerHTML=`<p style="margin:2px 0 12px;font-size:15px;line-height:1.6"><b>${esc(P.title)}</b><br>${isDeck?`발표자료 장표 <b>${P.slides.length}장</b>을 찾았어요.`:'일반 웹페이지예요. 16:9 화면 크기로 나눠 슬라이드를 만들어요.'}</p>
+ <label class="rd"><input type="radio" name="hm" value="design" checked><span><b>디자인 그대로</b><em>원본 모양 그대로 보기·발표·PDF. 두 번 클릭하면 글자를 고칠 수 있어요${isDeck?'. 순차 등장도 그대로 살아 있어요':''}.</em></span></label>
+ <label class="rd"><input type="radio" name="hm" value="convert"><span><b>편집 가능하게 변환</b><em>제목·글·표·이미지를 웹슬라이드 요소로 바꿔요. 상자·선·배경 같은 장식은 슬라이드 배경 그림이 돼요.</em></span></label>
+ ${isDeck?'<label class="ck"><input type="checkbox" id="hpage">장표 대신 화면 크기(16:9)로 나누기</label>':''}
+ <div class="seg" style="margin-top:10px"><button type="button" data-ht="new" class="on">새 프레젠테이션으로</button><button type="button" data-ht="append">지금 프레젠테이션 뒤에 추가</button></div>
+ <p class="hint">안전을 위해 스크립트(차트 움직임·버튼 동작)와 입력 양식은 빼고 열어요. HTML 파일 옆에 따로 있던 이미지 파일은 들어오지 않고, HTML 안에 넣어 둔 이미지만 보여요.</p>
+ <div class="prog" id="hp" hidden><div><i></i></div><span></span></div>`;
+ m.body.querySelectorAll('[data-ht]').forEach(b=>b.onclick=()=>{target=b.dataset.ht;m.body.querySelectorAll('[data-ht]').forEach(x=>x.classList.toggle('on',x===b))});
+ m.foot.innerHTML=`<button class="bt" data-c>취소</button><button class="bt pri" data-go>열기</button>`;m.foot.querySelector('[data-c]').onclick=()=>m.close();
+ const go=m.foot.querySelector('[data-go]');
+ go.onclick=async()=>{const mode=m.body.querySelector('[name=hm]:checked').value,hp=m.body.querySelector('#hpage'),asPage=!isDeck||!!(hp&&hp.checked);
+  const xp=m.body.querySelector('#hp'),bar=xp.querySelector('i'),lab=xp.querySelector('span');xp.hidden=false;go.disabled=true;
+  try{const r=await buildFromHtml(P,{mode,asPage},(f,t)=>{bar.style.width=Math.round(f*100)+'%';lab.textContent=t});if(!r.slides.length)throw new Error('empty');
+   if(target==='new'){await saveNow();const d=blankDeck(P.title);d.theme=clone(deck.theme);d.master.num=false;d.slides=r.slides;loadDeck(d,r.assets,r.hdocs);await saveNow()}
+   else{Object.assign(assets,r.assets);Object.assign(hdocs,r.hdocs);const at=deck.slides.length;deck.slides.push(...r.slides);cur=at;sel=[];commit();renderAll()}
+   m.close();toast(`슬라이드 ${r.slides.length}장으로 열었어요`)}
+  catch(err){lab.textContent=err&&err.message==='lib'?'변환 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.':'열지 못했어요. 다른 방식으로 열어 보세요.';go.disabled=false}};
+}
+async function convertHtmlEl(){const e=getEl(sel[0]);if(!e||e.type!=='html')return;endEdit();toast('편집 가능한 요소로 바꾸는 중…');
+ try{await libs();const am={},r=await convertPage(Object.assign({},e),hdocs,am);Object.assign(assets,am);const s=curSlide(),kx=e.w/e.nw,ky=e.h/e.nh;
+  r.els.forEach(z=>{z.x=Math.round(e.x+z.x*kx);z.y=Math.round(e.y+z.y*ky);z.w=Math.round(z.w*kx);z.h=Math.round(z.h*ky);if(z.fs)z.fs=Math.round(z.fs*Math.min(kx,ky)*10)/10});
+  const id='a'+uid();assets[id]=r.bgData;const add=[...r.els];
+  if(e.x===0&&e.y===0&&e.w===W&&e.h===H&&!s.bgImg){s.bgImg=id;s.bg=r.bg}else add.unshift(mk('image',{src:id,ar:e.nw/e.nh,x:e.x,y:e.y,w:e.w,h:e.h,fit:'cover'}));
+  s.els.splice(s.els.indexOf(e),1,...add);sel=[];commit();renderStage();updateThumb(cur);renderProps();toast('편집 가능한 요소로 바꿨어요')}catch{toast('바꾸지 못했어요')}}
+/* 파일 끌어다 놓기 — 화면 어디에 놓아도 연다 */
+const hasFiles=ev=>[...((ev.dataTransfer&&ev.dataTransfer.types)||[])].includes('Files');let dragN=0;
+function handleFiles(fs){const h=fs.find(f=>/\.html?$/i.test(f.name)||f.type==='text/html');if(h){importHtmlDlg(h);return}
+ const j=fs.find(f=>/\.json$/i.test(f.name));if(j){openJsonFile(j);return}
+ const im=fs.filter(f=>/^image\//.test(f.type));if(im.length)im.forEach(f=>useImageFile(f,'new'));else toast('HTML·이미지·웹슬라이드(.json) 파일을 열 수 있어요')}
+document.addEventListener('dragenter',ev=>{if(SH.on||!hasFiles(ev))return;dragN++;document.body.classList.add('dragging')});
+document.addEventListener('dragleave',ev=>{if(!hasFiles(ev))return;dragN=Math.max(0,dragN-1);if(!dragN)document.body.classList.remove('dragging')});
+document.addEventListener('dragover',ev=>{if(SH.on||!hasFiles(ev))return;ev.preventDefault();ev.dataTransfer.dropEffect='copy'});
+document.addEventListener('drop',ev=>{dragN=0;document.body.classList.remove('dragging');if(SH.on)return;const fs=[...((ev.dataTransfer&&ev.dataTransfer.files)||[])];if(!fs.length)return;ev.preventDefault();handleFiles(fs)});
+
 /* ---------- 발표 ---------- */
 const bc='BroadcastChannel' in window?new BroadcastChannel('webslide-show'):null;
-const SH={on:false,mode:'',deck:null,assets:{},i:0,step:0,end:false,black:'',tool:'',ink:{},views:[],fsAuto:false};
-const animCount=s=>s?s.els.filter(e=>e.anim).length:0;
+const SH={on:false,mode:'',deck:null,assets:{},hdocs:{},i:0,step:0,end:false,black:'',tool:'',ink:{},views:[],fsAuto:false};
+const animCount=s=>s?s.els.reduce((c,e)=>c+(e.anim?1:0)+(e.type==='html'?(+e.steps||0):0),0):0;
 function nextVis(d,i){for(let k=Math.max(0,i);k<d.slides.length;k++)if(!d.slides[k].hidden)return k;return null}
 function prevVis(d,i){for(let k=Math.min(i,d.slides.length-1);k>=0;k--)if(!d.slides[k].hidden)return k;return null}
 function makeView(box,opt={}){
@@ -727,15 +916,17 @@ function makeView(box,opt={}){
  v.show=(d,as,i,step,dir,anim=true)=>{
   if(i==null||!d){host.innerHTML='';v.node=null;v.i=-1;v.drawInk();return}
   if(v.i===i&&v.node){v.setStep(step,anim);return}
-  const sl=d.slides[i],n=buildSlide(sl,{deck:d,assets:as,mode:'show',index:i,step,ghost:opt.ghost}),old=v.node;
+  const sl=d.slides[i],n=buildSlide(sl,{deck:d,assets:as,hdocs:SH.hdocs,mode:'show',index:i,step,ghost:opt.ghost}),old=v.node;
   host.appendChild(n);fitAll(n);v.node=n;v.i=i;v.step=step;const tr=sl.transition||'none';
-  if(old){if(!anim||tr==='none'||RM.matches||!n.animate)old.remove();else{const ez={duration:tr==='fade'?420:500,easing:'cubic-bezier(.3,.7,.2,1)'};
+  const frames=$$('iframe',n);if(old&&anim&&frames.length){n.style.visibility='hidden';Promise.race([Promise.all(frames.map(f=>new Promise(r=>f.addEventListener('load',r,{once:true})))),new Promise(r=>setTimeout(r,700))]).then(()=>{n.style.visibility='';run()})}else run();
+  function run(){if(old){if(!anim||tr==='none'||RM.matches||!n.animate)old.remove();else{const ez={duration:tr==='fade'?420:500,easing:'cubic-bezier(.3,.7,.2,1)'};
    const fr=tr==='push'?[{transform:`translateX(${dir<0?-W:W}px)`},{transform:'translateX(0)'}]:tr==='zoom'?[{opacity:0,transform:'scale(.92)'},{opacity:1,transform:'scale(1)'}]:[{opacity:0},{opacity:1}];
    if(tr==='push')old.animate([{transform:'translateX(0)'},{transform:`translateX(${dir<0?W:-W}px)`}],Object.assign({fill:'forwards'},ez));
-   const a=n.animate(fr,ez);a.onfinish=()=>old.remove();setTimeout(()=>old.isConnected&&old.remove(),900)}}
+   const a=n.animate(fr,ez);a.onfinish=()=>old.remove();setTimeout(()=>old.isConnected&&old.remove(),900)}}}
   v.drawInk()};
  v.setStep=(step,anim=true)=>{if(!v.node)return;v.step=step;v.node.classList.toggle('noanim',!anim);
   $$('[data-k]',v.node).forEach(n=>{n.classList.remove('pre','ghost');if(+n.dataset.k>=step)n.classList.add(opt.ghost?'ghost':'pre')});
+  $$('.t-html[data-kb]',v.node).forEach(n=>{n.dataset.cur=step;applySteps(n)});
   if(!anim)requestAnimationFrame(()=>requestAnimationFrame(()=>v.node&&v.node.classList.remove('noanim')))};
  v.drawInk=()=>{const c=ink.getContext('2d');c.clearRect(0,0,ink.width,ink.height);c.lineCap='round';c.lineJoin='round';
   (SH.ink[v.i]||[]).forEach(s=>{c.strokeStyle=s.c;c.lineWidth=s.w*ink.height;c.beginPath();s.p.forEach(([x,y],j)=>{const X=x*ink.width,Y=y*ink.height;j?c.lineTo(X,Y):c.moveTo(X,Y)});if(s.p.length===1)c.lineTo(s.p[0][0]*ink.width+.5,s.p[0][1]*ink.height);c.stroke()})};
@@ -789,22 +980,22 @@ function setBlack(x){SH.black=SH.black===x?'':x;$$('[data-sa=black]').forEach(b=
 function erase(){SH.ink[SH.i]=[];redrawInk()}
 async function fsOn(){try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();SH.fsAuto=true}}catch{SH.fsAuto=false}}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&SH.on&&SH.fsAuto&&SH.mode!=='audience'){SH.fsAuto=false;exitShow()}});
-function broadcastDeck(){bc&&SH.on&&SH.mode!=='audience'&&bc.postMessage({t:'deck',deck:SH.deck,assets:usedAssets(SH.deck),i:SH.i,step:SH.step,end:SH.end,black:SH.black,ink:SH.ink})}
+function broadcastDeck(){bc&&SH.on&&SH.mode!=='audience'&&bc.postMessage({t:'deck',deck:SH.deck,assets:usedAssets(SH.deck),hdocs:usedHdocs(SH.deck,SH.hdocs),i:SH.i,step:SH.step,end:SH.end,black:SH.black,ink:SH.ink})}
 function startShow(i=cur,presenter=false){
  endEdit();endCell();closeMenu();props.classList.remove('open');saveNow();
  const st=nextVis(deck,i)??prevVis(deck,i);if(st==null){toast('발표할 슬라이드가 없어요 (모두 숨김)');return}
- Object.assign(SH,{on:true,mode:presenter?'presenter':'present',deck,assets,i:st,step:0,end:false,black:'',tool:'',ink:{}});
+ Object.assign(SH,{on:true,mode:presenter?'presenter':'present',deck,assets,hdocs,i:st,step:0,end:false,black:'',tool:'',ink:{}});
  timerReset();openShowUI();fsOn();broadcastDeck();
 }
 function exitShow(){if(!SH.on)return;const last=SH.i,wasAud=SH.mode==='audience';SH.on=false;destroyViews();$('#show').classList.remove('on');$('#pv').classList.remove('on');
  if(document.fullscreenElement){SH.fsAuto=false;document.exitFullscreen().catch(()=>{})}clearInterval(timerT);
  if(!wasAud){bc&&bc.postMessage({t:'end'});if(deck.slides[last])goSlide(last)}else if(location.hash==='#audience')history.replaceState(null,'',location.pathname+location.search);
  SH.mode='';SH.deck=null}
-function startAudience(){endEdit();endCell();closeMenu();Object.assign(SH,{on:true,mode:'audience',deck:null,assets:{},i:0,step:0,end:false,black:'',tool:'',ink:{}});openShowUI();
+function startAudience(){endEdit();endCell();closeMenu();Object.assign(SH,{on:true,mode:'audience',deck:null,assets:{},hdocs:{},i:0,step:0,end:false,black:'',tool:'',ink:{}});openShowUI();
  if(bc)bc.postMessage({t:'hello'});else toast('이 브라우저는 창 사이 연결을 지원하지 않아요')}
 if(bc)bc.onmessage=({data:m})=>{if(!m||!m.t)return;
  if(SH.on&&SH.mode==='audience'){
-  if(m.t==='deck'){SH.deck=normalize(m.deck);SH.assets=m.assets||{};Object.assign(SH,{i:m.i|0,step:m.step|0,end:!!m.end,black:m.black||'',ink:m.ink||{}});$('#audWait').style.display='none';SH.views.forEach(v=>{v.host.innerHTML='';v.node=null;v.i=-1});paint(0,false)}
+  if(m.t==='deck'){SH.deck=normalize(m.deck);SH.assets=m.assets||{};SH.hdocs=m.hdocs&&typeof m.hdocs==='object'?m.hdocs:{};Object.assign(SH,{i:m.i|0,step:m.step|0,end:!!m.end,black:m.black||'',ink:m.ink||{}});$('#audWait').style.display='none';SH.views.forEach(v=>{v.host.innerHTML='';v.node=null;v.i=-1});paint(0,false)}
   else if(!SH.deck)return;
   else if(m.t==='go'){const dir=m.i>SH.i?1:m.i<SH.i?-1:0;Object.assign(SH,{i:m.i|0,step:m.step|0,end:!!m.end,black:m.black||''});paint(dir)}
   else if(m.t==='ink'){SH.ink[m.i]=Array.isArray(m.s)?m.s:[];SH.views.forEach(v=>v.drawInk())}
@@ -887,7 +1078,7 @@ async function start(hot){
  setSave('불러오는 중…');
  await DB.open();let rec=null;
  if(DB.ok){try{const last=await DB.get('kv','last');if(last)rec=await DB.get('decks',last)}catch{}}
- if(rec&&rec.deck)loadDeck(rec.deck,rec.assets);else{loadDeck(sampleDeck(),{});await saveNow()}
+ if(rec&&rec.deck)loadDeck(rec.deck,rec.assets,rec.hdocs);else{loadDeck(sampleDeck(),{});await saveNow()}
  if(hot&&Number.isInteger(hot.cur))goSlide(hot.cur);
  if(DB.ok)setSave('저장됨');else setSave('자동저장 꺼짐 · 파일로 저장하세요',true);
  if(location.hash==='#audience')startAudience();

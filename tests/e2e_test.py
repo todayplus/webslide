@@ -4,7 +4,8 @@
     python3 tests/e2e_test.py --ext      # 확장앱(extension/chrome)까지 점검 — 먼저 extension/build.py 실행
 
 편집(글자·표 칸 고치기), 도형 추가·이동·크기 조절, 실행취소·다시실행, 테마·마스터,
-발표·등장 효과·펜, 발표자 보기, 청중 창 따라가기, PDF 3종 내보내기, 다시 열었을 때 저장 유지를 확인한다.
+발표·등장 효과·펜, 발표자 보기, 청중 창 따라가기, PDF 3종 내보내기, 다시 열었을 때 저장 유지,
+HTML 파일 끌어다 놓기(디자인 그대로·순차 등장·글자 고치기·PDF, 편집 가능하게 변환, 일반 웹페이지)를 확인한다.
 화면은 tests/out/ 에 저장된다. 필요: pip install playwright, 크롬(CHROME 환경변수로 경로 지정 가능).
 """
 import http.server, os, socketserver, sys, threading, tempfile
@@ -79,6 +80,38 @@ def scenario(ctx, pg, url, tag, errs):
     pg.keyboard.press('Escape')
     pg.reload(); pg.wait_for_timeout(1200)
     check('다시 열어도 저장 유지', '점검 바닥글' in pg.locator('#thumbs').inner_text() or pg.locator('.th').count() >= 5)
+
+    # HTML 파일 끌어다 놓기 — 디자인 그대로 / 편집 가능하게 변환 / 일반 웹페이지
+    def drop_html(fx, mode):
+        txt = (ROOT / 'tests' / 'fixtures' / fx).read_text(encoding='utf-8')
+        pg.evaluate("""([t,n])=>{const dt=new DataTransfer();dt.items.add(new File([t],n,{type:'text/html'}));
+          document.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))}""", [txt, fx])
+        pg.wait_for_selector('.ovl .dlg', timeout=5000)
+        pg.locator(f'input[name=hm][value={mode}]').check(); pg.locator('[data-go]').click()
+        pg.wait_for_selector('.ovl', state='detached', timeout=90000); pg.wait_for_timeout(1500)
+    drop_html('deck_sample.html', 'design')
+    check('HTML 장표 열기(디자인 그대로)', pg.locator('.th').count() == 3 and pg.locator('#slideRoot iframe').count() == 1)
+    pg.locator('.th').nth(1).click(); pg.wait_for_timeout(1200)
+    pg.keyboard.press('Shift+F5'); pg.wait_for_timeout(1500)
+    on = lambda: pg.evaluate("()=>{const f=document.querySelector('#showBox iframe');try{return f.contentDocument.querySelectorAll('[data-step].on').length}catch(e){return -1}}")
+    c0 = on(); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(700); c1 = on(); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(700); c2 = on()
+    check('HTML 장표 순차 등장', (c0, c1, c2) == (0, 1, 2))
+    pg.screenshot(path=str(OUT / f'{tag}_06_html_show.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
+    b = pg.locator('#slideRoot .el').first.bounding_box(); pg.mouse.dblclick(b['x'] + 200, b['y'] + 60); pg.wait_for_timeout(400)
+    pg.keyboard.press('End'); pg.keyboard.type('★'); pg.keyboard.press('Escape'); pg.wait_for_timeout(1500)
+    check('HTML 장표 글자 고치기', pg.evaluate("()=>document.querySelector('#slideRoot iframe').contentDocument.body.innerText.includes('★')"))
+    pg.locator('[data-menu=file]').click(); pg.locator('#menu button', has_text='PDF로').click(); pg.wait_for_timeout(200)
+    with pg.expect_download(timeout=120000) as dl:
+        pg.locator('[data-go]').click()
+    p = OUT / f'{tag}_html.pdf'; dl.value.save_as(str(p)); check('HTML 장표 PDF', p.stat().st_size > 60000)
+    pg.keyboard.press('Escape')
+    drop_html('deck_sample.html', 'convert')
+    check('HTML 편집 가능하게 변환', pg.locator('#slideRoot .t-text').count() >= 1 and 'url(' in pg.evaluate("()=>document.querySelector('#slideRoot').style.backgroundImage"))
+    pg.screenshot(path=str(OUT / f'{tag}_07_html_convert.png'))
+    drop_html('page_sample.html', 'design')
+    check('일반 웹페이지 나눠 열기', pg.locator('.th').count() >= 2)
+    check('HTML 스크립트 막기', pg.evaluate("()=>{const f=document.querySelector('#slideRoot iframe');const d=f.contentDocument;return !d.body.dataset.ran&&!f.contentWindow.__ran&&!d.querySelector('script,form,[onload]')}"))
     return ok
 
 

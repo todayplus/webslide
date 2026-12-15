@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>예시 발표자료 (점검용)</title>
+<style>
+:root{--ink:#18232E;--muted:#6D7A87;--accent:#B8422C;--bg:#F2F5F7;--line:#D9E0E6}
+body{margin:0;background:#0E151C;font-family:'Pretendard Variable',Pretendard,sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px}
+.slide{position:absolute;inset:0;display:none;flex-direction:column;width:1280px;height:720px;padding:48px 60px;box-sizing:border-box;background:#fff}
+.slide.active{display:flex;animation:slideIn .4s both}
+@keyframes slideIn{from{opacity:0}to{opacity:1}}
+h1{font-size:44px;margin:0 0 18px;letter-spacing:-.02em}
+.head{border-bottom:2px solid var(--line);padding-bottom:12px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end}
+.tag{font-size:14px;color:var(--muted)}
+.row{display:flex;gap:20px}
+.card{flex:1;border:1px solid var(--line);border-radius:12px;padding:22px;background:var(--bg)}
+.card b{display:block;font-size:22px;margin-bottom:8px;color:var(--accent)}
+.card p{font-size:18px;margin:0;line-height:1.55}
+.rv{opacity:0;transform:translateY(12px);transition:opacity .4s,transform .4s}
+.rv.on{opacity:1;transform:none}
+table{width:100%;border-collapse:collapse;font-size:18px}th{background:var(--accent);color:#fff;text-align:left;padding:10px 14px}td{border-bottom:1px solid var(--line);padding:10px 14px}
+.cover{background:linear-gradient(135deg,#18232E,#2E6F8E);color:#fff;justify-content:center}
+.cover h1{font-size:56px}.cover p{font-size:24px;opacity:.85;margin:0}
+</style></head>
+<body><div id="stage">
+<section class="slide cover active"><h1>웹슬라이드 가져오기 점검</h1><p>HTML 발표자료를 그대로 여는지 확인합니다</p><aside class="notes">첫 장 발표 노트입니다.</aside></section>
+<section class="slide" data-steps="2"><div class="head"><h1>두 단계로 나타나는 카드</h1><span class="tag">순차 등장</span></div>
+ <div class="row"><div class="card rv" data-step="1"><b>첫 번째</b><p>다음을 누르면 먼저 나타나요.</p></div><div class="card rv" data-step="2"><b>두 번째</b><p>한 번 더 누르면 나타나요.</p></div></div>
+ <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAyCAIAAABET8urAAAAVUlEQVR4nO3PAQkAIBDAQBNZzcZmMYawP1iA3drnjmp9PwAGBgYGBgYeE3A94HrA9YDrAdcDrgdcD7gecD3gesD1gOsB1wOuB1wPuB5wPeB6wPWA6z2ZgSM6ra/VmQAAAABJRU5ErkJggg==" alt="파란 상자" style="width:160px;height:100px;margin-top:28px;border-radius:8px"></section>
+<section class="slide"><div class="head"><h1>표가 있는 장표</h1></div>
+ <table><thead><tr><th>구분</th><th>A안</th><th>B안</th></tr></thead><tbody><tr><td>비용</td><td>낮음</td><td>보통</td></tr><tr><td>기간</td><td>3개월</td><td>2개월</td></tr></tbody></table></section>
+</div><script>document.body.dataset.ran='yes'</script></body></html>
