@@ -2,7 +2,7 @@
   "name": "웹슬라이드",
   "short_name": "웹슬라이드",
   "description": "파워포인트처럼 슬라이드를 만들고 발표하는 웹 프레젠테이션 앱",
-  "id": "./",
+  "id": "/webslide/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

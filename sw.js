@@ -1,6 +1,6 @@
 // 오프라인 캐시 — 앱 화면 파일과 PDF 도구(vendor)를 저장한다. 슬라이드 내용은 브라우저 저장소(IndexedDB)에 따로 있다.
 // VERSION은 extension/build.py가 js/config.js의 APP_VERSION에 맞춰 바꿔 준다.
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const CACHE = `webslide-${VERSION}`;
 const FONT_CACHE = 'webslide-fonts';
 const ASSETS = [
