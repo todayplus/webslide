@@ -141,7 +141,7 @@ tests/fixtures/         점검용 HTML(장표형 발표자료, 일반 웹페이�
 2. `python3 extension/build.py` → 확장앱 폴더·zip, `sw.js` 캐시 버전, `package.json`(PC 프로그램) 버전이 함께 맞춰집니다.
 3. 버전 이름 zip과 고정 이름 zip을 **둘 다** 커밋합니다(홈페이지 링크는 고정 이름).
 4. `python3 tests/e2e_test.py --ext`로 웹앱·확장앱을 함께 점검합니다.
-5. **PC 프로그램 릴리스**: `v1.3.0`처럼 버전과 같은 태그를 올리면(`git tag v1.3.0 && git push origin v1.3.0`, 또는 GitHub에서 그 태그로 릴리스 만들기) **윈도우 앱 빌드** 워크플로가 `WebSlide-Setup-x.y.z.exe`·`latest.yml`·`.blockmap`을 만들어 릴리스에 붙입니다. 태그와 `package.json`·`config.js` 버전이 다르면 빌드가 멈춥니다. 설치된 PC 프로그램은 이 릴리스를 보고 스스로 업데이트합니다.
+5. **PC 프로그램 릴리스**: GitHub에서 **Releases → Draft a new release** → 태그 `v1.3.0`(버전과 같게, 대상 main) → **Publish release**를 누르면(또는 `v1.3.0` 태그를 올리면) **윈도우 앱 빌드** 워크플로가 `WebSlide-Setup-x.y.z.exe`·`latest.yml`·`.blockmap`을 만들어 릴리스에 붙입니다. 태그와 `package.json`·`config.js` 버전이 다르면 빌드가 멈춥니다. 설치된 PC 프로그램은 이 릴리스를 보고 스스로 업데이트합니다.
 6. PC 프로그램을 내 PC에서 띄워 보려면 `npm install` 후 `npm start`.
 
 ## 알려진 제한

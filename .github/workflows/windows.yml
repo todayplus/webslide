@@ -1,5 +1,5 @@
 # 윈도우 설치 파일(WebSlide-Setup-x.y.z.exe)을 만듭니다.
-# - v로 시작하는 태그(예: v1.3.0)를 올리거나, GitHub에서 그 태그로 릴리스를 만들면 릴리스에 자동 첨부
+# - GitHub에서 v1.3.0 같은 태그로 릴리스를 만들거나(Publish release), v 태그를 올리면 릴리스에 자동 첨부
 # - latest.yml·.blockmap도 함께 올려야 설치된 PC 앱의 자동 업데이트가 새 버전을 찾습니다
 # - Actions 탭에서 수동 실행하면 아티팩트로 내려받기
 name: 윈도우 앱 빌드
@@ -7,10 +7,17 @@ name: 윈도우 앱 빌드
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# 태그 올리기와 릴리스 만들기가 함께 일어나도 한 번에 하나씩(뒤엣것이 같은 파일을 덮어씀)
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
