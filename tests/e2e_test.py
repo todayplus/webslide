@@ -5,7 +5,8 @@
 
 편집(글자·표 칸 고치기), 도형 추가·이동·크기 조절, 실행취소·다시실행, 테마·마스터,
 발표·등장 효과·펜, 발표자 보기, 청중 창 따라가기, PDF 3종 내보내기, 다시 열었을 때 저장 유지,
-HTML 파일 끌어다 놓기(디자인 그대로·순차 등장·글자 고치기·PDF, 편집 가능하게 변환, 일반 웹페이지)를 확인한다.
+HTML 파일 끌어다 놓기(디자인 그대로·순차 등장·글자 고치기·PDF, 편집 가능하게 변환, 일반 웹페이지)와
+움직이는 HTML 발표자료(CSS 애니메이션, 샌드박스에서 원본 스크립트 실행, 장표 속 단추, 넘기기 신호)를 확인한다.
 화면은 tests/out/ 에 저장된다. 필요: pip install playwright, 크롬(CHROME 환경변수로 경로 지정 가능).
 """
 import http.server, os, socketserver, sys, threading, tempfile
@@ -26,6 +27,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
 def block_external(r):
     u = r.request.url
     if u.startswith(('http://127.0.0.1', 'chrome-extension://')): return r.continue_()
+    if 'cdn.jsdelivr.net/npm/chart.js' in u: return r.fulfill(body='window.Chart=function(){};', content_type='application/javascript')  # 외부 라이브러리 대역
     if r.request.resource_type == 'stylesheet': return r.fulfill(body='', content_type='text/css')
     return r.abort()
 
@@ -93,7 +95,8 @@ def scenario(ctx, pg, url, tag, errs):
     check('HTML 장표 열기(디자인 그대로)', pg.locator('.th').count() == 3 and pg.locator('#slideRoot iframe').count() == 1)
     pg.locator('.th').nth(1).click(); pg.wait_for_timeout(1200)
     pg.keyboard.press('Shift+F5'); pg.wait_for_timeout(1500)
-    on = lambda: pg.evaluate("()=>{const f=document.querySelector('#showBox iframe');try{return f.contentDocument.querySelectorAll('[data-step].on').length}catch(e){return -1}}")
+    fr = lambda: pg.locator('#showBox iframe').element_handle().content_frame()
+    on = lambda: fr().evaluate("()=>document.querySelectorAll('[data-step].on').length")
     c0 = on(); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(700); c1 = on(); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(700); c2 = on()
     check('HTML 장표 순차 등장', (c0, c1, c2) == (0, 1, 2))
     pg.screenshot(path=str(OUT / f'{tag}_06_html_show.png'))
@@ -111,7 +114,42 @@ def scenario(ctx, pg, url, tag, errs):
     pg.screenshot(path=str(OUT / f'{tag}_07_html_convert.png'))
     drop_html('page_sample.html', 'design')
     check('일반 웹페이지 나눠 열기', pg.locator('.th').count() >= 2)
-    check('HTML 스크립트 막기', pg.evaluate("()=>{const f=document.querySelector('#slideRoot iframe');const d=f.contentDocument;return !d.body.dataset.ran&&!f.contentWindow.__ran&&!d.querySelector('script,form,[onload]')}"))
+    check('HTML 스크립트 막기(편집 화면)', pg.evaluate("()=>{const f=document.querySelector('#slideRoot iframe');const d=f.contentDocument;return !d.body.dataset.ran&&!f.contentWindow.__ran&&!d.querySelector('script,form,[onload]')}"))
+
+    # 움직이는 HTML 발표자료 — 편집 화면은 멈춘 모습, 발표하면 CSS 애니메이션·원본 스크립트가 돈다
+    drop_html('anim_deck.html', 'design')
+    pg.locator('.th').nth(0).click(); pg.wait_for_timeout(900)
+    check('움직이는 HTML: 편집 화면은 멈춘 모습', pg.locator('.th').count() == 3 and pg.evaluate("()=>document.querySelector('#slideRoot iframe').contentDocument.getAnimations().filter(a=>a.playState==='running').length===0"))
+    pg.keyboard.press('Shift+F5'); pg.wait_for_timeout(1800)
+    lv = lambda: pg.locator('#showBox iframe.hxl').element_handle().content_frame()
+    check('발표: 원본 스크립트 실행(샌드박스)', pg.locator('#showBox iframe.hxl').count() == 1 and lv().evaluate('()=>window.__extOK===true'))
+    check('발표: CSS 애니메이션 재생', lv().evaluate("()=>document.getAnimations().some(a=>a.playState==='running')"))
+    check('발표: 원본의 안내·넘기기 단추 숨김', lv().evaluate("()=>['hint','nav','bar'].every(i=>getComputedStyle(document.getElementById(i)).display==='none')"))
+    check('발표: 장표 위치 그대로', lv().evaluate("()=>{const r=document.querySelector('.slide.active').getBoundingClientRect();return !document.documentElement.style.transform&&Math.abs(r.left)<1&&Math.abs(r.top)<1}"))
+    pg.screenshot(path=str(OUT / f'{tag}_08_anim_cover.png'))
+    pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(1600)
+    st = lambda: lv().evaluate("()=>{const s=document.querySelector('.slide.active');return [[...document.querySelectorAll('.slide')].indexOf(s),s.querySelectorAll('.rv.on').length,(s.querySelector('[data-count]')||{}).textContent||'']}")
+    check('발표: 첫 단계 바로 보임·숫자 채우기', st() == [1, 1, '120'])
+    bx = pg.locator('#showBox iframe.hxl').bounding_box()
+    pg.mouse.click(bx['x'] + bx['width'] * 0.5, bx['y'] + bx['height'] * 0.18); pg.wait_for_timeout(800)
+    check('발표: 장표 빈 곳 클릭으로 다음 단계', st()[:2] == [1, 2])
+    # 실제 마우스로 장표 속 단추 누르기(격리된 iframe은 Playwright 좌표가 어긋나 직접 계산)
+    fb = pg.locator('#showBox iframe.hxl').bounding_box(); r = lv().evaluate("()=>{const b=document.getElementById('openSheet').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}")
+    pg.mouse.click(fb['x'] + r[0] * fb['width'] / 1280, fb['y'] + r[1] * fb['height'] / 720); pg.wait_for_timeout(700)
+    check('발표: 장표 속 단추 동작(시트 열기)', lv().evaluate("()=>{const s=document.getElementById('sheet');return s.classList.contains('open')&&getComputedStyle(s).display!=='none'}") and st()[:2] == [1, 2])
+    pg.screenshot(path=str(OUT / f'{tag}_09_anim_sheet.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
+    check('발표: 시트는 Esc로 닫히고 발표는 계속', pg.locator('#show.on').count() == 1 and lv().evaluate("()=>!document.getElementById('sheet').classList.contains('open')") and st()[:2] == [1, 2])
+    pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(1500)
+    check('발표: 장표 안에서 누른 키도 앱이 받음', st()[0] == 2)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
+    if pg.locator('#show.on').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
+    pg.locator('.th').nth(0).click(); pg.wait_for_timeout(500)
+    pg.locator('#slideRoot .el').first.click(); pg.wait_for_timeout(300)
+    pg.locator('[data-hrun]').uncheck(); pg.wait_for_timeout(300)
+    pg.keyboard.press('Shift+F5'); pg.wait_for_timeout(1500)
+    check('스크립트 끄면 CSS 움직임만', pg.locator('#showBox iframe.hxl').count() == 0 and pg.evaluate("()=>document.querySelector('#showBox iframe').contentDocument.getAnimations().some(a=>a.playState==='running')"))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
     return ok
 
 
@@ -120,7 +158,8 @@ def main():
     srv = socketserver.TCPServer(('127.0.0.1', 0), Q); port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
+        # 샌드박스 iframe을 별도 프로세스로 떼면 Playwright의 요청 가로채기가 닿지 않아(외부 라이브러리 대역) 점검할 때만 끈다
+        b = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox', '--disable-features=IsolateSandboxedIframes'])
         ctx = b.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True)
         ctx.route('**/*', block_external)
         pg = ctx.new_page()
@@ -136,7 +175,7 @@ def main():
                 c = p.chromium.launch_persistent_context(ud, executable_path=CHROME, headless=False, accept_downloads=True,
                     viewport={'width': 1440, 'height': 900},
                     args=['--headless=new', '--no-sandbox', f'--disable-extensions-except={ext}', f'--load-extension={ext}',
-                          '--disable-features=DisableLoadExtensionCommandLineSwitch'])
+                          '--disable-features=DisableLoadExtensionCommandLineSwitch,IsolateSandboxedIframes'])
                 c.route('**/*', block_external)
                 pg = c.new_page()
                 pg.on('pageerror', lambda e: errs.append(f'ext: {e}'))

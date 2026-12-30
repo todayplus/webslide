@@ -26,6 +26,7 @@ button{cursor:pointer}
 .mst{position:absolute}
 .t-html{overflow:hidden}
 .hxf{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;background:transparent;display:block}
+.hxf.hxl{pointer-events:auto}.vbox.pen .hxl,.vbox.las .hxl{pointer-events:none}
 .mlogo{background-repeat:no-repeat;background-size:contain}
 .p-tr{right:40px;top:28px;background-position:right center}.p-tl{left:40px;top:28px;background-position:left center}
 .p-br{right:40px;bottom:24px;background-position:right center}.p-bl{left:40px;bottom:24px;background-position:left center}

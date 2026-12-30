@@ -57,6 +57,9 @@ def manifest():
         },
         'background': {'service_worker': 'background.js'},
         'permissions': [],
+        # 가져온 HTML 장표의 원본 스크립트를 발표 때 돌리는 샌드박스 페이지(앱과 출처 분리, 인터넷 요청 차단)
+        'sandbox': {'pages': ['hx.html']},
+        'content_security_policy': {'sandbox': "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src 'none'"},
     }
 
 
@@ -90,6 +93,8 @@ def build():
         for path in ICONS.values():
             shutil.copy(APP / path, out / path)
         shutil.copy(SHARED / 'background.js', out / 'background.js')
+        for f in ('hx.html', 'hx.js'):
+            shutil.copy(SHARED / f, out / f)
         (out / 'manifest.json').write_text(json.dumps(manifest(), ensure_ascii=False, indent=2), encoding='utf-8')
         zpath = dist / f'{SLUG}-{target}-{VERSION}.zip'
         with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:

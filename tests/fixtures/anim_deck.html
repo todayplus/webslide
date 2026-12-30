@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko" class="deck"><head><meta charset="utf-8"><title>움직이는 발표자료 점검</title>
+<style>
+html,body{margin:0;height:100%;background:#0e1a2b;font-family:sans-serif;overflow:hidden}
+#stage{position:fixed;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%)}
+.slide{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:70px 90px;box-sizing:border-box;background:#fff;color:#14233a}
+.slide.active{display:flex;animation:slideIn .42s cubic-bezier(.2,.75,.3,1) both}
+@keyframes slideIn{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+.slide.cover{background:#0e1a2b;color:#fff}
+.ring{position:absolute;right:120px;top:120px;width:180px;height:180px;border:6px dashed #e8251a;border-radius:50%;animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-size:56px;margin:0 0 18px}h2{font-size:40px;margin:0 0 24px}
+.rv{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .5s ease}.rv.on{opacity:1;transform:none}
+.row{display:flex;gap:24px}.card{flex:1;border:1px solid #cfd6dd;border-radius:14px;padding:22px;font-size:22px}
+.num{font-size:96px;font-weight:800;color:#e8251a}
+#bar{position:fixed;left:0;top:0;height:4px;background:#e8251a;width:0}
+#hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:20px}
+#nav{position:fixed;right:20px;bottom:20px;display:flex;gap:6px}
+.dim{position:fixed;inset:0;background:#0008;opacity:0;pointer-events:none;transition:opacity .3s}.dim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;height:300px;background:#fff;transform:translateY(100%);transition:transform .3s;padding:30px;font-size:24px}.sheet.open{transform:none}
+.open-sheet{font-size:22px;padding:12px 18px;border-radius:10px;border:0;background:#14233a;color:#fff;cursor:pointer;align-self:flex-start;margin-top:20px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head><body>
+<div id="stage">
+<section class="slide cover" data-steps="0"><div class="ring"></div><h1>움직이는 표지</h1><p style="font-size:24px">배경 고리가 계속 돌아요.</p></section>
+<section class="slide" data-steps="2"><h2>순차 등장과 숫자 채우기</h2>
+ <div class="row"><div class="card rv" data-step="1">처음부터 보이는 카드<div class="num" data-count="120">0</div></div><div class="card rv" data-step="2">한 번 누르면 나타나는 카드</div></div>
+ <button class="open-sheet" id="openSheet">자세히 보기</button></section>
+<section class="slide" data-steps="1"><h2>세 번째 장표</h2><div class="card rv" data-step="1">끝</div></section>
+</div>
+<div id="bar"></div><div id="hint">← → 키로 넘기기</div>
+<div id="nav"><button id="pv">‹</button><button id="nx">›</button></div>
+<div class="dim" id="dim"></div><div class="sheet" id="sheet">사이드 시트 내용</div>
+<script>
+(function(){
+  var slides=[].slice.call(document.querySelectorAll('.slide')),si=0,step=0;
+  function maxStep(i){return parseInt(slides[i].getAttribute('data-steps')||'0',10)}
+  function baseStep(i){return maxStep(i)>0?1:0}
+  function paint(){slides.forEach(function(s,i){s.classList.toggle('active',i===si)});
+    [].forEach.call(slides[si].querySelectorAll('.rv'),function(r){r.classList.toggle('on',+r.getAttribute('data-step')<=step)});
+    document.getElementById('bar').style.width=(si/(slides.length-1)*100)+'%'}
+  function enter(i){si=i;step=baseStep(i);paint()}
+  function next(){if(step<maxStep(si)){step++;paint()}else if(si<slides.length-1)enter(si+1)}
+  document.addEventListener('keydown',function(e){if(e.key==='ArrowRight')next()});
+  document.addEventListener('click',function(e){if(!e.target.closest('button'))next()});
+  document.getElementById('nx').onclick=next;
+  enter(0);
+})();
+// 효과: 장표가 나타나면 숫자 0→목표값 카운트업
+(function(){
+  function run(el){var to=+el.getAttribute('data-count'),t0=performance.now();(function f(t){var k=Math.min(1,(t-t0)/700);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f)})(t0)}
+  new MutationObserver(function(rs){rs.forEach(function(r){if(r.target.classList.contains('active'))[].forEach.call(r.target.querySelectorAll('[data-count]'),run)})})
+    .observe(document.getElementById('stage'),{attributes:true,subtree:true,attributeFilter:['class']});
+  document.getElementById('openSheet').addEventListener('click',function(){document.getElementById('sheet').classList.add('open');document.getElementById('dim').classList.add('on')});
+  function closeSheet(){document.getElementById('sheet').classList.remove('open');document.getElementById('dim').classList.remove('on')}
+  document.getElementById('dim').addEventListener('click',function(e){e.stopPropagation();closeSheet()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
+  window.__extOK=!!window.Chart;
+})();
+</script>
+</body></html>
