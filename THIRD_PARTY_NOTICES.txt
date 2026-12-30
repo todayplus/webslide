@@ -1,0 +1,9 @@
+웹슬라이드 (WebSlide) — © 2026 jkwoo. All rights reserved.
+이 프로그램은 아래 오픈소스를 함께 씁니다. 각 라이선스 전문은 해당 프로젝트에서 볼 수 있습니다.
+
+- Electron (MIT License) — https://github.com/electron/electron
+  Chromium 등 Electron에 포함된 구성요소의 고지는 설치 폴더의 LICENSES.chromium.html에 있습니다.
+- electron-updater (MIT License) — https://github.com/electron-userland/electron-builder
+- html2canvas 1.4.1 (MIT License) — https://github.com/niklasvh/html2canvas
+- jsPDF 2.5.2 (MIT License) — https://github.com/parallax/jsPDF
+- Pretendard (SIL Open Font License 1.1) — 인터넷에서 불러와 씀

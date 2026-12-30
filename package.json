@@ -1,0 +1,64 @@
+{
+  "name": "webslide",
+  "productName": "웹슬라이드",
+  "version": "1.3.0",
+  "description": "파워포인트처럼 슬라이드를 만들고 발표하는 프레젠테이션 앱",
+  "author": "jkwoo",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.todayplus.webslide",
+    "productName": "웹슬라이드",
+    "executableName": "WebSlide",
+    "copyright": "© 2026 jkwoo. All rights reserved.",
+    "publish": [
+      { "provider": "github", "owner": "todayplus", "repo": "webslide", "releaseType": "release" }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "index.html",
+      "css/**",
+      "js/**",
+      "vendor/**",
+      "icons/**",
+      "app.webmanifest",
+      "build/icon.png",
+      "package.json",
+      "THIRD_PARTY_NOTICES.txt"
+    ],
+    "extraResources": [
+      { "from": "THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "WebSlide-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "웹슬라이드",
+      "artifactName": "WebSlide-Setup-${version}.${ext}",
+      "uninstallDisplayName": "웹슬라이드"
+    }
+  }
+}

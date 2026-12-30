@@ -57,6 +57,7 @@ header.top::-webkit-scrollbar{display:none}
 .sp{flex:1 0 8px}
 #saveState{font-size:13px;color:var(--sub);padding:0 8px;flex:none}
 #saveState.warn{color:var(--acc);font-weight:600}
+#updBtn{flex:none;border:1px solid var(--acc);color:var(--acc);font-weight:600;font-size:13px}#updBtn:disabled{opacity:.75;cursor:default}
 .nar{display:none!important}
 #work{display:grid;grid-template-columns:186px minmax(0,1fr) 290px;min-height:0}
 #slides{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}

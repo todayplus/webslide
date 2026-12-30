@@ -113,7 +113,7 @@ function sampleDeck(){
  });
  s3.notes='클릭할 때마다 상자가 하나씩 올라와요. 속성 패널의 “등장 효과”에서 바꿀 수 있어요.';
  const s4=mkSlide('compare');s4.els[0].text='자주 쓰는 단축키';
- Object.assign(s4.els[1],{h:450,fs:21,rows:[['동작','편집 화면','발표 중'],['실행취소 / 다시실행','Ctrl+Z / Ctrl+Y','—'],['복제 / 삭제','Ctrl+D / Delete','—'],['발표 시작','F5 · 현재부터 Shift+F5','—'],['다음 / 이전','PageDown / PageUp','→ / ←'],['펜 / 레이저 / 지우기','—','Ctrl+P / L / E'],['검은 화면 / 흰 화면','—','B / W']]});
+ Object.assign(s4.els[1],{h:450,fs:21,rows:[['동작','편집 화면','발표 중'],['실행취소 / 다시실행','Ctrl+Z / Ctrl+Y','—'],['복제 / 삭제','Ctrl+D / Delete','—'],['발표 시작','F5 · 현재부터 Shift+F5','—'],['다음 / 이전','PageDown / PageUp · 휠','→ / ← · 휠'],['펜 / 레이저 / 지우기','—','Ctrl+P / L / E'],['검은 화면 / 흰 화면','—','B / W']]});
  const s5=mkSlide('section');s5.els[0].text='PDF로 내보내기';s5.els[1].text='파일 메뉴 → PDF로 내보내기에서 슬라이드, 유인물(2·3·4·6장), 노트 페이지를 고를 수 있어요';
  d.slides=[s1,s2,s3,s4,s5];return d;
 }
@@ -261,6 +261,8 @@ W.addEventListener('pointerup',function(e){if(!dn||dn.i||dn.t==='mouse')return;v
 W.addEventListener('click',function(e){if(ix(e.target)){usr=Date.now();return}e.stopImmediatePropagation();e.preventDefault();if(dn&&dn.sw){dn=null;return}var s='';try{s=String(W.getSelection())}catch(x){}if(s.trim())return;post({t:'click'})},true);
 W.addEventListener('dblclick',function(e){if(!ix(e.target))e.stopImmediatePropagation()},true);
 W.addEventListener('contextmenu',function(e){e.preventDefault();e.stopImmediatePropagation();post({t:'ctx'})},true);
+function scrl(t,dy){for(var n=t;n&&n.nodeType===1&&n!==D.body&&n!==D.documentElement;n=n.parentElement){try{var o=W.getComputedStyle(n).overflowY;if((o==='auto'||o==='scroll')&&n.scrollHeight>n.clientHeight+1&&(dy>0?n.scrollTop+n.clientHeight<n.scrollHeight-1:n.scrollTop>0))return true}catch(e){}}return false}
+W.addEventListener('wheel',function(e){var k=e.deltaMode===1?40:e.deltaMode===2?800:1,dy=(Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX)*k;if(!dy||scrl(e.target,dy))return;post({t:'wheel',dy:dy})},{capture:true,passive:true});
 W.addEventListener('mousemove',function(){var n=Date.now();if(n-mt>300){mt=n;post({t:'move'})}},{capture:true,passive:true});
 function tops(){var a=D.querySelectorAll('.slide'),r=[];for(var i=0;i<a.length;i++){var p=a[i].parentElement;if(!p||!p.closest('.slide'))r.push(a[i])}return r}
 function hideRest(){var c=T;while(c&&c.parentElement&&c!==D.body){var p=c.parentElement;for(var k=p.firstElementChild;k;k=k.nextElementSibling){if(k!==c&&!/^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT|TITLE)$/.test(k.tagName)&&!k.hasAttribute('data-hx-off')){k.setAttribute('data-hx-off','');off.push(k)}}c=p}}
@@ -679,13 +681,19 @@ function ask(msg,ok='확인',danger){return new Promise(res=>{const m=modal({tit
  m.foot.innerHTML=`<button class="bt" data-n>취소</button><button class="bt ${danger?'dan':'pri'}" data-y>${esc(ok)}</button>`;
  m.onclose=()=>{if(!done){done=true;res(false)}};m.foot.querySelector('[data-n]').onclick=()=>m.close();
  m.foot.querySelector('[data-y]').onclick=()=>{done=true;m.close();res(true)};setTimeout(()=>m.foot.querySelector('[data-y]').focus(),10)})}
+/* 마우스 휠로 슬라이드 넘기기 — 휠 한 칸에 한 장, 터치패드의 관성 스크롤은 한 번으로 묶는다 */
+const wheelDelta=ev=>{const k=ev.deltaMode===1?40:ev.deltaMode===2?800:1;return(Math.abs(ev.deltaY)>=Math.abs(ev.deltaX)?ev.deltaY:ev.deltaX)*k};
+const wheelNav=(()=>{let acc=0,lock=0;return(dy,fn)=>{const now=performance.now();
+ if(now<lock){if(Math.abs(dy)<40)lock=now+160;acc=0;return}acc+=dy;if(Math.abs(acc)<50)return;fn(acc>0?1:-1);acc=0;lock=now+300}})();
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2800)}
 
 const MENUS={
  file:()=>[{l:'새 프레젠테이션',ic:'plus',act:newDeck},{l:'내 프레젠테이션…',ic:'folder',act:libraryDlg},{l:'버전 기록…',ic:'clock',act:versionsDlg},'-',
   {l:'파일 열기 (.json)…',ic:'upl',act:()=>jsonInput.click()},{l:'HTML 파일 열기…',ic:'upl',act:()=>htmlInput.click()},{l:'파일로 저장 (.json)',ic:'down',act:saveJson},'-',
   {l:'PDF로 내보내기…',ic:'file',act:exportDlg},{l:'현재 슬라이드를 PNG로',ic:'image',act:savePng},'-',
-  {l:'현재 슬라이드부터 발표',k:'Shift+F5',ic:'play',act:()=>startShow(cur)},{l:'이 창을 청중 화면으로',ic:'screen',act:startAudience},{l:'단축키',ic:'key',act:keysDlg}],
+  {l:'현재 슬라이드부터 발표',k:'Shift+F5',ic:'play',act:()=>startShow(cur)},{l:'이 창을 청중 화면으로',ic:'screen',act:startAudience},{l:'단축키',ic:'key',act:keysDlg},'-',
+  ...(desk?[{l:`업데이트 확인 (지금 v${APP_VERSION})`,ic:'clock',act:()=>{updManual=true;toast('새 버전을 확인하는 중…');desk.update.check().then(onDeskUpdate)}}]
+   :[{l:'PC 프로그램 받기 (윈도우 설치 파일)',ic:'down',act:()=>{openLink(REL);toast('설치 파일(WebSlide-Setup)을 받아 실행하세요. 새 버전은 저절로 바뀌어요')}}])],
  newslide:()=>[{head:'레이아웃을 골라 추가'},...LAYOUTS.map(([id,n])=>{const box=document.createElement('span');box.className='lp';
   const s=mkSlide(id);const node=buildSlide(s,{deck,assets,mode:'edit',index:cur+1});box.appendChild(node);return{l:n,node:box,act:()=>addSlide(id)}})],
  shape:()=>SHAPES.map(([id,n])=>({l:n,ic:'s_'+id,act:()=>addShape(id)}))
@@ -716,7 +724,7 @@ function masterDlg(){const m=modal({title:'마스터 · 모든 슬라이드 공�
  m.body.addEventListener('input',e=>{const t=e.target;if(t.dataset.scope!=='m'||t.type==='checkbox'||t.tagName==='SELECT')return;deck.master[t.dataset.k]=t.type==='range'?+t.value:t.value;renderStage()});
  m.body.addEventListener('change',e=>{const t=e.target;if(t.dataset.scope!=='m')return;deck.master[t.dataset.k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;commit();renderAll()});
 }
-function keysDlg(){const m=modal({title:'단축키'});const rows=[['처음부터 발표','F5'],['현재 슬라이드부터 발표','Shift+F5'],['실행취소 / 다시실행','Ctrl+Z / Ctrl+Y'],['복사 / 붙여넣기 / 잘라내기','Ctrl+C / V / X'],['복제','Ctrl+D'],['삭제','Delete'],['모두 선택','Ctrl+A'],['조금씩 옮기기','방향키 (Shift: 10px)'],['글자 편집 시작 / 끝','Enter / Esc'],['굵게 · 기울임 · 밑줄','Ctrl+B · I · U'],['비율 유지하며 크기 조절','Shift + 모서리 끌기'],['스냅 끄고 옮기기','Alt + 끌기'],['다음 / 이전 슬라이드','PageDown / PageUp'],['지금 저장','Ctrl+S'],['발표 중 다음 / 이전','→ Space / ←'],['발표 중 펜 / 레이저 / 지우기','Ctrl+P / L / E'],['발표 중 검은 화면 / 흰 화면','B / W'],['발표 중 슬라이드로 이동','번호 + Enter'],['발표 끝내기','Esc']];
+function keysDlg(){const m=modal({title:'단축키'});const rows=[['처음부터 발표','F5'],['현재 슬라이드부터 발표','Shift+F5'],['실행취소 / 다시실행','Ctrl+Z / Ctrl+Y'],['복사 / 붙여넣기 / 잘라내기','Ctrl+C / V / X'],['복제','Ctrl+D'],['삭제','Delete'],['모두 선택','Ctrl+A'],['조금씩 옮기기','방향키 (Shift: 10px)'],['글자 편집 시작 / 끝','Enter / Esc'],['굵게 · 기울임 · 밑줄','Ctrl+B · I · U'],['비율 유지하며 크기 조절','Shift + 모서리 끌기'],['스냅 끄고 옮기기','Alt + 끌기'],['다음 / 이전 슬라이드','PageDown / PageUp · 방향키(요소를 안 골랐을 때) · 마우스 휠'],['첫 / 마지막 슬라이드','Home / End'],['지금 저장','Ctrl+S'],['발표 중 다음 / 이전','→ ↓ Space / ← ↑ · 마우스 휠'],['발표 중 펜 / 레이저 / 지우기','Ctrl+P / L / E'],['발표 중 검은 화면 / 흰 화면','B / W'],['발표 중 슬라이드로 이동','번호 + Enter'],['발표 끝내기','Esc']];
  m.body.innerHTML=`<table class="kt">${rows.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><p class="hint">Mac에서는 Ctrl 대신 ⌘를 눌러요.</p><p class="hint">웹슬라이드 v${typeof APP_VERSION==='string'?APP_VERSION:''}</p>`}
 async function versionsDlg(){endEdit();const m=modal({title:'버전 기록'});
  const draw=async()=>{if(!DB.ok){m.body.innerHTML='<p class="hint">이 브라우저에서는 저장소를 쓸 수 없어요. 파일 메뉴의 “파일로 저장”을 이용하세요.</p>';return}
@@ -1035,6 +1043,7 @@ function bindView(v){const b=v.box;
  b.addEventListener('pointermove',ev=>{if(SH.tool==='laser'){const[x,y]=v.norm(ev);sendLaser(x,y,true)}});
  b.addEventListener('pointerleave',()=>{if(SH.tool==='laser')sendLaser(0,0,false)});
  b.addEventListener('contextmenu',ev=>{ev.preventDefault();if(SH.mode!=='audience')go('prev')});
+ b.addEventListener('wheel',ev=>{ev.preventDefault();if(SH.mode==='audience'||SH.tool==='pen')return;const dy=wheelDelta(ev);if(dy)wheelNav(dy,d=>go(d>0?'next':'prev'))},{passive:false});
 }
 function destroyViews(){SH.views.forEach(v=>v.destroy());SH.views=[]}
 function openShowUI(){
@@ -1112,7 +1121,8 @@ addEventListener('message',ev=>{const m=ev.data;if(!m||typeof m!=='object'||m.hx
  if(m.t==='key'){showKey({key:String(m.key||''),ctrlKey:!!m.ctrl,metaKey:!!m.meta,shiftKey:!!m.shift,altKey:!!m.alt,preventDefault(){},target:document.body});return}
  if(!v.opt.main||SH.mode==='audience')return;
  if(m.t==='click'){if(SH.end&&SH.mode==='present')exitShow();else go('next')}
- else if(m.t==='ctx')go('prev');else if(m.t==='swipe')go(m.d<0?'next':'prev')});
+ else if(m.t==='ctx')go('prev');else if(m.t==='swipe')go(m.d<0?'next':'prev');
+ else if(m.t==='wheel'&&SH.tool!=='pen'){const dy=+m.dy||0;if(dy)wheelNav(dy,d=>go(d>0?'next':'prev'))}});
 $('#audFs').onclick=()=>{try{document.documentElement.requestFullscreen().catch(()=>{})}catch{}};
 $('#audExit').onclick=exitShow;
 let numBuf='',numT=0;
@@ -1140,6 +1150,8 @@ document.addEventListener('keydown',ev=>{
  if(mod&&kl==='z'){ev.preventDefault();ev.shiftKey?redo():undo();return}
  if(mod&&kl==='y'){ev.preventDefault();redo();return}
  if(k==='PageDown'){ev.preventDefault();goSlide(cur+1);return}if(k==='PageUp'){ev.preventDefault();goSlide(cur-1);return}
+ if(!mod&&(!sel.length||focusArea==='slides')){if(k==='Home'){ev.preventDefault();goSlide(0);return}if(k==='End'){ev.preventDefault();goSlide(deck.slides.length-1);return}}
+ if(!mod&&!sel.length&&focusArea!=='slides'&&k.startsWith('Arrow')){ev.preventDefault();goSlide(cur+(k==='ArrowDown'||k==='ArrowRight'?1:-1));return}   // 고른 요소가 없으면 방향키로 슬라이드 넘기기
  if(focusArea==='slides'){
   if(k==='Delete'||k==='Backspace'){ev.preventDefault();delSlide(cur);return}
   if(k==='ArrowDown'||k==='ArrowRight'){ev.preventDefault();goSlide(cur+1);return}
@@ -1167,10 +1179,40 @@ $('#bProps').onclick=()=>props.classList.toggle('open');
 $('#deckTitle').addEventListener('input',e=>{deck.title=e.target.value||'제목 없음';commit('title')});
 $('#notes').addEventListener('input',e=>{curSlide().notes=e.target.value;commit('notes'+cur)});
 $('#zIn').onclick=()=>{zoom=clamp(scale*1.25,.1,4);layoutStage()};$('#zOut').onclick=()=>{zoom=clamp(scale/1.25,.1,4);layoutStage()};$('#zFit').onclick=()=>{zoom='fit';layoutStage()};
-$('#canvasArea').addEventListener('wheel',ev=>{if(!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();zoom=clamp(scale*(ev.deltaY<0?1.1:1/1.1),.1,4);layoutStage()},{passive:false});
+$('#canvasArea').addEventListener('wheel',ev=>{if(ev.ctrlKey||ev.metaKey){ev.preventDefault();zoom=clamp(scale*(ev.deltaY<0?1.1:1/1.1),.1,4);layoutStage();return}
+ if(editing||cellEd||SH.on)return;const a=$('#canvasArea'),dy=wheelDelta(ev);if(!dy)return;
+ if(dy>0?a.scrollTop+a.clientHeight<a.scrollHeight-1:a.scrollTop>0)return;   // 크게 확대했으면 먼저 화면을 굴리고, 끝에 닿으면 다음 슬라이드로
+ ev.preventDefault();wheelNav(dy,d=>goSlide(cur+d))},{passive:false});
 new ResizeObserver(layoutStage).observe($('#canvasArea'));
 try{document.execCommand('defaultParagraphSeparator',false,'div')}catch{}
 
+/* ---------- PC 앱·새 버전 ----------
+   PC 앱(Electron): 연 파일 받기, 닫기 전 저장, GitHub 릴리스 자동 업데이트 안내
+   웹앱(PWA): 새 버전이 깔리면 새로고침 안내 · 확장앱: 새 버전이 나오면 받기 안내 */
+const REL='https://github.com/todayplus/webslide/releases/latest',desk=window.desk||null;let updManual=false;
+function openLink(u){if(desk){desk.openExternal(u);return}const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+const verNewer=(a,b)=>{const p=v=>String(v).split('.').map(x=>parseInt(x,10)||0),x=p(a),y=p(b);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0);return false};
+function updPill(text,fn,title){const b=$('#updBtn');if(!b)return;if(!text){b.hidden=true;return}b.textContent=text;b.title=title||'';b.disabled=!fn;b.onclick=fn||null;b.hidden=false}
+async function saveBeforeLeave(){endEdit();endCell();try{await saveNow()}catch{}}
+function onDeskUpdate(u){if(!u)return;const man=updManual;
+ if(u.state==='ready'){updManual=false;updPill(`새 버전 ${u.version} · 다시 시작`,async()=>{await saveBeforeLeave();desk.update.restart()},'지금 다시 시작해 새 버전으로 바꿔요. 그냥 닫아도 다음에 켤 때 새 버전이에요.');if(man)toast(`새 버전 ${u.version}을 받아 두었어요`);return}
+ if(u.state==='downloading'){updPill(`새 버전 받는 중 ${u.percent||0}%`,null);return}
+ if(u.state==='checking')return;
+ updPill('');if(!man)return;updManual=false;
+ if(u.state==='latest')toast(`최신 버전이에요 (v${u.current})`);else if(u.state==='error')toast('새 버전을 확인하지 못했어요: '+(u.error||'인터넷 연결을 확인하세요'));else toast('설치한 PC 앱에서만 자동 업데이트돼요')}
+function openDeskFiles(list){const ty=n=>/\.html?$/i.test(n)?'text/html':/\.json$/i.test(n)?'application/json':/\.png$/i.test(n)?'image/png':/\.jpe?g$/i.test(n)?'image/jpeg':/\.gif$/i.test(n)?'image/gif':/\.webp$/i.test(n)?'image/webp':'';
+ const fs=(list||[]).filter(f=>f&&f.data&&f.name).map(f=>new File([f.data],String(f.name),{type:ty(f.name)}));if(fs.length)handleFiles(fs)}
+function deskInit(){if(!desk)return;
+ desk.onFlush(async()=>{if(SH.mode!=='audience')await saveBeforeLeave();desk.flushed()});
+ desk.onOpenFiles(openDeskFiles);desk.update.onChange(onDeskUpdate);desk.update.status().then(onDeskUpdate).catch(()=>{});
+ desk.ready().then(openDeskFiles).catch(()=>{})}
+function swWatch(reg){let had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}updPill('새 버전이 나왔어요 · 새로고침',async()=>{await saveBeforeLeave();location.reload()},'새로고침하면 새 버전으로 바뀌어요. 슬라이드는 그대로예요.')});
+ setInterval(()=>reg.update().catch(()=>{}),6*3600e3)}
+async function extCheck(){if(!HX_PLAYER)return;   // 압축 풀어 설치한 확장앱은 스스로 바뀌지 않아 새 버전이 있으면 알려 준다
+ try{const t=await(await fetch('https://todayplus.github.io/webslide/js/config.js',{cache:'no-store'})).text(),v=(/APP_VERSION\s*=\s*'([0-9.]+)'/.exec(t)||[])[1];
+  if(v&&verNewer(v,APP_VERSION)){const z=`https://todayplus.github.io/webslide/extension/dist/webslide-${/Whale\//.test(navigator.userAgent)?'whale':'chrome'}.zip`;
+   updPill(`새 버전 ${v} 받기`,()=>{openLink(z);toast('받은 zip을 지금 확장앱 폴더에 덮어 풀고, 확장 프로그램 화면에서 새로고침하세요')},'확장앱 새 버전이 나왔어요')}}catch{}}
 async function start(hot){
  setSave('불러오는 중…');
  await DB.open();let rec=null;
@@ -1179,8 +1221,9 @@ async function start(hot){
  if(hot&&Number.isInteger(hot.cur))goSlide(hot.cur);
  if(DB.ok)setSave('저장됨');else setSave('자동저장 꺼짐 · 파일로 저장하세요',true);
  if(location.hash==='#audience')startAudience();
+ deskInit();extCheck();
 }
 start({});
 // 오프라인 캐시(PWA) — 확장앱·파일로 열었을 때는 쓰지 않는다
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(swWatch).catch(()=>{}));
 }

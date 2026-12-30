@@ -70,6 +70,13 @@ def sync_web_version():
     if s2 != s:
         sw.write_text(s2, encoding='utf-8')
         print(f'sw.js 캐시 버전 -> {VERSION}')
+    pk = APP / 'package.json'   # PC 앱(Electron) 버전도 함께 — 태그 v{VERSION}과 같아야 릴리스가 만들어진다
+    if pk.exists():
+        t = pk.read_text(encoding='utf-8')
+        t2 = re.sub(r'"version": "[^"]*"', f'"version": "{VERSION}"', t, count=1)
+        if t2 != t:
+            pk.write_text(t2, encoding='utf-8')
+            print(f'package.json 버전 -> {VERSION}')
     missing = [f'{d}/{p.name}' for d in ('js', 'vendor') for p in sorted((APP / d).glob('*.js')) if f"'./{d}/{p.name}'" not in s2]
     if missing:
         print('주의: sw.js ASSETS에 빠진 파일(오프라인에서 안 열릴 수 있음):', ', '.join(missing))

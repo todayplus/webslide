@@ -5,7 +5,7 @@
 
 편집(글자·표 칸 고치기), 도형 추가·이동·크기 조절, 실행취소·다시실행, 테마·마스터,
 발표·등장 효과·펜, 발표자 보기, 청중 창 따라가기, PDF 3종 내보내기, 다시 열었을 때 저장 유지,
-HTML 파일 끌어다 놓기(디자인 그대로·순차 등장·글자 고치기·PDF, 편집 가능하게 변환, 일반 웹페이지)와
+슬라이드 넘기기(방향키·휠), HTML 파일 끌어다 놓기(디자인 그대로·순차 등장·글자 고치기·PDF, 편집 가능하게 변환, 일반 웹페이지)와
 움직이는 HTML 발표자료(CSS 애니메이션, 샌드박스에서 원본 스크립트 실행, 장표 속 단추, 넘기기 신호)를 확인한다.
 화면은 tests/out/ 에 저장된다. 필요: pip install playwright, 크롬(CHROME 환경변수로 경로 지정 가능).
 """
@@ -142,6 +142,9 @@ def scenario(ctx, pg, url, tag, errs):
     check('발표: 시트는 Esc로 닫히고 발표는 계속', pg.locator('#show.on').count() == 1 and lv().evaluate("()=>!document.getElementById('sheet').classList.contains('open')") and st()[:2] == [1, 2])
     pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(1500)
     check('발표: 장표 안에서 누른 키도 앱이 받음', st()[0] == 2)
+    fb = pg.locator('#showBox iframe.hxl').bounding_box(); pg.mouse.move(fb['x'] + fb['width'] / 2, fb['y'] + fb['height'] / 2)
+    pg.mouse.wheel(0, -120); pg.wait_for_timeout(1400)
+    check('발표: 장표 위에서 마우스 휠로 넘기기', st()[0] == 1)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
     if pg.locator('#show.on').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
     pg.locator('.th').nth(0).click(); pg.wait_for_timeout(500)
@@ -149,7 +152,27 @@ def scenario(ctx, pg, url, tag, errs):
     pg.locator('[data-hrun]').uncheck(); pg.wait_for_timeout(300)
     pg.keyboard.press('Shift+F5'); pg.wait_for_timeout(1500)
     check('스크립트 끄면 CSS 움직임만', pg.locator('#showBox iframe.hxl').count() == 0 and pg.evaluate("()=>document.querySelector('#showBox iframe').contentDocument.getAnimations().some(a=>a.playState==='running')"))
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+    sb = pg.locator('#showBox').bounding_box(); pg.mouse.move(sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2)
+    pg.mouse.wheel(0, 120); pg.wait_for_timeout(1200)
+    check('발표: 마우스 휠로 다음 슬라이드', pg.locator('#showCnt').text_content().strip().startswith('2'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
+    if pg.locator('#show.on').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+
+    # 편집 화면 — 요소를 안 골랐으면 방향키·휠·Home/End로 슬라이드 넘기기
+    idx = lambda: pg.evaluate("()=>[...document.querySelectorAll('.th')].findIndex(t=>t.classList.contains('on'))")
+    pg.locator('.th').nth(0).click(); pg.wait_for_timeout(300)
+    pg.locator('#canvasArea').click(position={'x': 5, 'y': 5}); pg.wait_for_timeout(200)
+    pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(300); n1 = idx()
+    ca = pg.locator('#canvasArea').bounding_box(); pg.mouse.move(ca['x'] + ca['width'] / 2, ca['y'] + ca['height'] / 2)
+    pg.mouse.wheel(0, 120); pg.wait_for_timeout(500); n2 = idx()
+    pg.mouse.wheel(0, -120); pg.wait_for_timeout(500); n3 = idx()
+    pg.keyboard.press('End'); pg.wait_for_timeout(250); n4 = idx()
+    pg.keyboard.press('Home'); pg.wait_for_timeout(250); n5 = idx()
+    check('편집 화면: 방향키·휠·Home/End로 슬라이드 넘기기', [n1, n2, n3, n4, n5] == [1, 2, 1, 2, 0])
+    pg.locator('#slideRoot .el').first.click(); pg.wait_for_timeout(200)
+    pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(250)
+    check('편집 화면: 요소를 골랐으면 방향키는 요소 옮기기', idx() == 0)
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(200)
     return ok
 
 

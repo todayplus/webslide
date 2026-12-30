@@ -1,3 +1,5 @@
 tests/out/
 __pycache__/
 *.pem
+/node_modules/
+/dist/
